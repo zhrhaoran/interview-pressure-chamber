@@ -205,7 +205,45 @@ interface ShareCardData {
 
 ---
 
-## 4. 统一错误结构与错误码
+## 4. 外部云服务接入配置（baseURL / 鉴权 / 请求参数）
+
+> 模块间调用是函数调用，没有 URL；**只有本节的外部云服务才发真正的 HTTP 请求**。本节由引擎（voice-asr）负责实现，前端只按第 5 节的统一错误码消费结果。
+
+### 4.1 大模型 API（OpenAI 兼容协议）
+
+| 配置项 | 值 | 说明 |
+|---|---|---|
+| baseURL | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 千问兼容模式（默认）；DeepSeek 为 `https://api.deepseek.com/v1`，Moonshot 为 `https://api.moonshot.cn/v1`，用户可在设置页切换 |
+| 完整端点 | `POST {baseURL}/chat/completions` | |
+| 鉴权 | Header：`Authorization: Bearer {byok_llm}` | 密钥来自 BYOK 约定（见第 6 节），禁止硬编码 |
+| 模型 | `qwen-plus`（默认，设置页可改） | |
+| 请求体 | `model`、`messages: [{role, content}]`、`temperature`（抽取/评估 0.2，面试官对话 0.7）、`response_format: {type: "json_object"}`、`stream: false` | M2/M3/M5/M7 的结构化输出**必须**开启 json_object |
+| 响应解析 | `choices[0].message.content` → 按对应接口的 JSON 结构解析 | 解析失败映射 `E_LLM_BAD_JSON` |
+| 错误映射 | HTTP 401→`E_API_KEY_MISSING`；429→`E_RATE_LIMIT`；超时(>30s)→`E_LLM_TIMEOUT` | |
+
+`messages` 的 system 模板由引擎的 Prompt 体系维护（见 Spec 第 5 章），M2 抽取、M3 匹配、M5 面试轮次、M7 汇总各用一套模板。
+
+### 4.2 语音识别 ASR API（voice-asr 于 D3–4 验证后定稿）
+
+- 候选方案：阿里云百炼 Paraformer / Fun-ASR（与大赛主办方同生态，有免费额度）
+- **待定稿字段**：baseURL、鉴权方式、音频约束（采样率 / 单声道 / 格式）、直传或提交-轮询的任务接口、单次时长上限
+- 定稿前 UI 侧契约不变：`transcribeAudio(blob) → { text: string }`，失败按第 5 节错误码处理
+
+### 4.3 TTS
+
+- 浏览器原生 `SpeechSynthesis`：无 baseURL、无鉴权、无网络请求；UI 提供「关闭语音」开关即可
+
+### 4.4 ⚠️ CORS 风险（D3–4 必须验证）
+
+浏览器直连上述 API 可能被 CORS 拦截（静态站点无代理服务器）。验证与降级顺序：
+
+1. 先实测千问兼容模式的浏览器直连可行性
+2. 被拦截 → 优先换用支持浏览器直连的服务商或网关
+3. 仍不行 → 演示模式保底（评委只看演示模式）；实战模式在作品帖中说明需配合本地代理运行
+
+---
+
+## 5. 统一错误结构与错误码
 
 ```ts
 interface ApiError { code: ErrorCode; message: string; retryable: boolean }
@@ -224,7 +262,7 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 ---
 
-## 5. BYOK 密钥与安全约定
+## 6. BYOK 密钥与安全约定
 
 1. 用户密钥仅存 `localStorage`（键名 `byok_llm` / `byok_asr`），只在内存中传递给接口参数
 2. 任何模块不得将密钥写入 console 日志、错误信息或分享内容
@@ -232,7 +270,7 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 ---
 
-## 6. 里程碑对照
+## 7. 里程碑对照
 
 | 时间 | 接口文档相关动作 |
 |---|---|
@@ -244,7 +282,7 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 ---
 
-## 7. 评审确认
+## 8. 评审确认
 
 - [ ] 引擎（voice-asr）：接口签名与数据结构可实现　签名：______
 - [ ] 报告（report）：ReportData / ShareCardData 字段满足渲染需求　签名：______
