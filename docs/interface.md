@@ -1,4 +1,4 @@
-# 面试压力测试舱 · 接口文档 V0.1（草案）
+# 面试压力测试舱 · 接口文档 V0.2（实现对齐草案）
 
 > **状态**：草案，待全员评审定稿
 > **起草**：前端（ui-mvp）
@@ -31,7 +31,7 @@
 | 引擎 | `feature/voice-asr` | LLM 编排管线、面试官 Prompt、语音链路 | `extractProfile` `matchJD` `startInterview` `submitAnswer` `finishSession` | LLM API、ASR API、TTS（浏览器） |
 | 报告 | `feature/report` | 复盘渲染、备战手册导出、分享卡 | `exportHandbook` `renderShareCard` | `ReportData` |
 
-**双模式约定**：所有引擎接口在「演示模式」下走预置剧本（`DEMO_SESSION`），接口签名与返回结构完全一致，实现层内部切换。UI 与报告模块**不感知**当前模式。
+**双模式约定**：所有引擎接口在「演示模式」下走预置剧本（`DEMO_SESSION`），接口签名与返回结构完全一致，实现层内部切换。引擎默认 `mode="demo"`，实战入口通过 `configureEngine({ mode: "live", llmClient, asrProvider })` 一次性注入配置；空密钥不会在实战模式被自动当作演示。UI 与报告模块**不感知**当前 Provider。
 
 ---
 
@@ -103,6 +103,12 @@ interface AnswerEvaluation {
   patienceDelta: number;          // 对该面试官耐心值的增减（负值为主）
 }
 
+interface HandbookItem {
+  turnId: string;                 // 关联高危问题
+  idealAnswerOutline: string;     // 理想答案骨架
+  repairAdvice?: string;          // 注水表述修补建议
+}
+
 interface ReportData {
   offerIndex: number;             // 0-100
   radar: Record<Dimension, number>;  // 五维均分 0-5
@@ -111,6 +117,7 @@ interface ReportData {
   jdMatches: JDRequirement[];     // JD 匹配度汇总
   checklist: string[];            // 赛前补强清单
   verdict: string;                // 一句风格化评语（分享卡用）
+  handbookItems: HandbookItem[];  // 备战手册内容，报告模块不再调用 LLM
 }
 
 interface ShareCardData {
@@ -174,13 +181,15 @@ interface ShareCardData {
 ```
 
 - **错误**：`E_SESSION_EXPIRED` `E_LLM_TIMEOUT`
-- **说明**：追问深度上限 3 层，到顶后 `shouldFollowUp` 必为 false；语音转写发生在调用前（M6），本接口只收文本
+- **说明**：追问深度上限 3 层，到顶后 `shouldFollowUp` 必为 false；语音转写发生在调用前（M6），本接口只收文本。M4 创建会话时将实战配置保存在内存，M5/M7 通过 `sessionId` 使用，不重复传递密钥；刷新页面后会话失效。引擎内部为每轮保存五维分数，UI 仍只消费主维度 `evaluation`
 
-### M6 · 语音链路（引擎内部封装，UI 只感知两个能力开关）
+### M6 · 语音链路（引擎封装，UI 只感知能力开关）
 
-- `ttsSpeak(text)` → Promise<void>：浏览器 SpeechSynthesis；UI 提供「关闭语音」开关
-- `transcribeAudio(blob: Blob)` → Promise<{ text: string }>：MediaRecorder 录音 → ASR API；UI 提供「按住说话」按钮与录音失败提示
-- **降级约定**：`transcribeAudio` 失败 ≥ 2 次自动置 `voiceEnabled=false`，UI 隐藏语音按钮，退化为纯文字模式（不得阻塞流程）
+- `ttsSpeak(text)` → Promise<void>：浏览器 SpeechSynthesis；UI 提供「关闭语音」开关，播放失败不阻塞文字流程
+- `createAudioRecorder()`：返回 `start()` / `stop() → Promise<Blob>` / `cancel()` 与 `recording` 状态，供「按住说话」按钮使用；停止或取消后释放媒体轨道
+- `transcribeAudio(blob: Blob)` → Promise<{ text: string }>：MediaRecorder 录音 → 临时 OSS 上传 → Paraformer ASR
+- `isVoiceInputEnabled()` → boolean：UI 据此控制语音输入入口；引擎不直接操作 DOM
+- **降级约定**：实战模式 `transcribeAudio` 连续失败 ≥ 2 次后返回 false，UI 隐藏语音按钮，退化为「语音读题 + 打字回答」（不得阻塞流程）
 - **错误**：`E_ASR_FAIL` `E_MIC_DENIED`
 
 ### M7 · finishSession —— 结束汇总
@@ -188,14 +197,14 @@ interface ShareCardData {
 - **提供**：引擎 ｜ **调用**：UI（转交报告模块消费）
 - **输入**：`{ sessionId: string }`
 - **输出**：`ReportData`
-- **说明**：五维得分逐题加权 → Offer 指数；演示模式返回 `DEMO_SESSION.report`
+- **说明**：每轮保存五维分数，代码计算各维均值；V0.2 五维权重均为 20%，加权得到 0–100 的 Offer 指数。LLM 只生成补强文字与 `handbookItems`。未完成的题目不计分，没有任何已评题目时返回 `E_SESSION_NOT_READY`；重复调用返回同一份缓存报告。演示模式返回与 `DEMO_SESSION.report` 一致的数据
 
 ### M8 · exportHandbook —— 备战手册导出
 
 - **提供**：报告 ｜ **调用**：UI
 - **输入**：`ReportData`
 - **输出**：下载流（.docx）
-- **内容**：高危问题清单 + 每题理想答案骨架 + 注水区修补建议
+- **内容**：高危问题清单 + 每题理想答案骨架 + 注水区修补建议，直接消费 `ReportData.handbookItems`，不得再次调用 LLM
 
 ### M9 · renderShareCard —— 分享卡渲染
 
@@ -223,11 +232,16 @@ interface ShareCardData {
 
 `messages` 的 system 模板由引擎的 Prompt 体系维护（见 Spec 第 5 章），M2 抽取、M3 匹配、M5 面试轮次、M7 汇总各用一套模板。
 
-### 4.2 语音识别 ASR API（voice-asr 于 D3–4 验证后定稿）
+### 4.2 语音识别 ASR API（Paraformer V0.2 实现）
 
-- 候选方案：阿里云百炼 Paraformer / Fun-ASR（与大赛主办方同生态，有免费额度）
-- **待定稿字段**：baseURL、鉴权方式、音频约束（采样率 / 单声道 / 格式）、直传或提交-轮询的任务接口、单次时长上限
-- 定稿前 UI 侧契约不变：`transcribeAudio(blob) → { text: string }`，失败按第 5 节错误码处理
+- 默认模型：`paraformer-v2`；baseURL：`https://dashscope.aliyuncs.com/api/v1`；鉴权：`Authorization: Bearer {byok_asr}`
+- 录音：优先 `audio/webm;codecs=opus`，按浏览器能力回退到 WebM / MP4 / Ogg；Paraformer V2 支持任意采样率，但浏览器实际编码变种仍须实测
+- **步骤 1**：`GET {baseUrl}/uploads?action=getPolicy&model=paraformer-v2` 获取临时上传凭证，再将 Blob 以 multipart/form-data 上传至 `data.upload_host`，得到 `oss://{key}`。临时文件仅用于本次识别，不在引擎中持久化
+- **步骤 2**：`POST {baseUrl}/services/audio/asr/transcription`，Header 必须包含 `X-DashScope-Async: enable` 与 `X-DashScope-OssResourceResolve: enable`，Body 的 `input.file_urls` 传入临时 OSS URL
+- **步骤 3**：`POST {baseUrl}/tasks/{task_id}` 轮询任务，成功后读取 `transcription_url`，合并 `transcripts[].text`
+- 默认单次请求超时 30 秒、完整转写超时 120 秒、轮询间隔 1 秒；401→`E_API_KEY_MISSING`，429→`E_RATE_LIMIT`，其他失败→`E_ASR_FAIL`
+- 上传临时 URL 官方限定 48 小时且上传凭证接口有限流，比赛版可用，生产环境应更换为稳定对象存储
+- UI 契约保持 `transcribeAudio(blob) → { text: string }`；CORS 与真实密钥链路仍需在 Qoder Sites 公网环境实测，未实测前不得宣称实战语音已验收
 
 ### 4.3 TTS
 
@@ -254,11 +268,13 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 | `E_API_KEY_MISSING` | 未配置 BYOK 密钥 | 否 | 弹出密钥设置引导 |
 | `E_LLM_TIMEOUT` | 大模型超时 | 是 | 重试按钮 |
 | `E_LLM_BAD_JSON` | 输出格式约束失败 | 是 | 静默重试 1 次，再失败提示 |
+| `E_LLM_REQUEST_FAILED` | 大模型网络、CORS 或非限流 HTTP 请求失败 | 视状态码 | 检查网络/代理；5xx 可重试 |
 | `E_RATE_LIMIT` | 接口限流 | 是 | 提示稍后再试 |
 | `E_ASR_FAIL` | 语音识别失败 | 是 | 提示并建议打字回答 |
 | `E_MIC_DENIED` | 麦克风权限被拒 | 否 | 引导开启权限，退化为文字模式 |
 | `E_PARSE_FAIL` | 文档解析失败 | 否 | 提示换格式或直接粘贴文本 |
 | `E_SESSION_EXPIRED` | 会话失效 | 否 | 回到首页重新开始 |
+| `E_SESSION_NOT_READY` | 会话尚不满足操作条件（空回答、未选题或尚未完成任何问答） | 否 | 按提示补齐当前步骤 |
 
 ---
 
