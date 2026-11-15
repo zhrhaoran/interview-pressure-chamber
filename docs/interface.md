@@ -5,6 +5,8 @@
 > **评审**：语音/引擎（voice-asr）、报告（report）
 > **修改规则**：定稿后任何人改动本文件必须走 Pull Request，并同步通知全部成员
 > **配套文档**：《面试压力测试舱 产品设计 Spec》V1.0（第 4、5 章为本文件的依据）
+>
+> **修订**：V0.1 初稿 → 补 M9 的 `ShareCardData` 组装链路 → 全文一致性复核（补齐错误码、修正 M5 示例自相矛盾）→ 六处契约缺口定稿：`apiKey` 显式贯穿 M5/M7/`transcribeAudio`，`pressure` 口径、整场终止条件、录音归属写死，新增 `E_RENDER_FAIL`。签名有变，见第 3、6 节
 
 ---
 
@@ -27,9 +29,9 @@
 
 | 模块 | 分支 | 职责 | 提供的接口 | 消费的接口 |
 |---|---|---|---|---|
-| UI | `feature/ui-mvp` | 页面、交互、状态展示、简历/JD 上传与浏览器端解析 | `parseResumeFile` | 引擎全部接口 |
-| 引擎 | `feature/voice-asr` | LLM 编排管线、面试官 Prompt、语音链路 | `extractProfile` `matchJD` `startInterview` `submitAnswer` `finishSession` | LLM API、ASR API、TTS（浏览器） |
-| 报告 | `feature/report` | 复盘渲染、备战手册导出、分享卡 | `exportHandbook` `renderShareCard` | `ReportData` |
+| UI | `feature/ui-mvp` | 页面、交互、状态展示、简历/JD 上传与浏览器端解析 | `parseResumeFile` | 引擎全部接口、M8、M9 |
+| 引擎 | `feature/voice-asr` | LLM 编排管线、面试官 Prompt、语音链路 | `extractProfile` `matchJD` `startInterview` `submitAnswer` `finishSession`，加 M6 语音链路 | LLM API、ASR API、TTS（浏览器） |
+| 报告 | `feature/report` | 复盘渲染、备战手册导出、分享卡 | `exportHandbook` `renderShareCard` | `ReportData`、`ShareCardData` |
 
 **双模式约定**：所有引擎接口在「演示模式」下走预置剧本（`DEMO_SESSION`），接口签名与返回结构完全一致，实现层内部切换。UI 与报告模块**不感知**当前模式。
 
@@ -114,6 +116,7 @@ interface ReportData {
 }
 
 interface ShareCardData {
+  // 不由任何接口返回：UI 从 M7 的 ReportData + M4 的输入 pressure + 当前时间拼装，见第 3 节 M9
   offerIndex: number;
   radar: Record<Dimension, number>;
   verdict: string;
@@ -129,10 +132,10 @@ interface ShareCardData {
 ### M1 · parseResumeFile —— 简历/JD 本地解析
 
 - **提供**：UI（ui-mvp）｜ **调用**：UI 自身
-- **输入**：`File`（pdf / docx / txt）
-- **输出**：`{ text: string; pages: number }`
-- **错误**：`E_PARSE_FAIL`（格式不支持 / 损坏）
-- **说明**：浏览器端解析（pdf.js / mammoth），不经过任何网络
+- **输入**：`File`（pdf / docx / txt / md）
+- **输出**：`{ text: string; pages: number }`（docx 无分页概念，`pages` 恒为 1）
+- **错误**：`E_PARSE_FAIL`（格式不支持 / 已损坏 / 超过 12MB）
+- **说明**：浏览器端解析（pdf.js / mammoth），不经过任何网络；用户也可以直接粘贴文本，那条路径不调用本接口
 
 ### M2 · extractProfile —— 简历结构化抽取
 
@@ -147,19 +150,25 @@ interface ShareCardData {
 - **提供**：引擎 ｜ **调用**：UI
 - **输入**：`{ profile: ResumeProfile; jdText: string; apiKey: string }`
 - **输出**：`{ requirements: JDRequirement[] }`
-- **说明**：JD 拆条 → 逐条在简历中检索证据链（RAG）→ 标记 full / weak / missing
+- **错误**：`E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON`
+- **说明**：JD 拆条 → 逐条在简历中检索证据链（RAG）→ 标记 full / weak / missing；演示模式返回 `DEMO_SESSION.requirements`
 
 ### M4 · startInterview —— 开场：生成面试官团与题单
 
 - **提供**：引擎 ｜ **调用**：UI
 - **输入**：`{ profile: ResumeProfile; jdMatches: JDRequirement[]; types: InterviewType[]; pressure: PressureLevel; apiKey: string }`
 - **输出**：`{ sessionId: string; interviewers: InterviewerPersona[]; firstTurn: QuestionTurn }`
-- **说明**：面试官画像卡片数据即来自 `interviewers`
+- **错误**：`E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON`
+- **说明**：`interviewers` 即面试官画像卡片的数据源，按 `types` 过滤后返回
+- **`pressure` 的作用域**（定稿口径，实战模式沿用同一套）：它不改变题目内容，只改变**耐心预算**——
+  - 起始耐心 = 画像里的 `patience` ÷ 压力系数（`intern` 0.4 / `standard` 1 / `hell` 1.35），结果夹在 0-100
+  - 每轮扣血 = 评估给出的 `patienceDelta` × 同一系数
+  - 所以 `hell` 是「起点更薄、掉得更快」，`intern` 是「容错更宽」；两头的效果会叠加
 
 ### M5 · submitAnswer —— 逐轮问答（核心接口）
 
 - **提供**：引擎 ｜ **调用**：UI
-- **输入**：`{ sessionId: string; turnId: string; answerText: string }`
+- **输入**：`{ sessionId: string; turnId: string; answerText: string; apiKey: string }`
 - **输出**：
 
 ```jsonc
@@ -168,40 +177,64 @@ interface ShareCardData {
                   "shouldFollowUp": true, "followUpQuestion": "你说性能提升40%，基线是怎么测的？",
                   "patienceDelta": -10 },
   "nextTurn": { "id": "t-05", "interviewerId": "interviewer-tech",
-                "question": "追问：基线和测量方法？", "resumeRef": "项目A·第2段" },
+                "question": "追问：你说性能提升40%，基线是怎么测的？", "resumeRef": "项目A·第2段" },
   "interviewers": [ /* 全体当前耐心值，UI 据此渲染耐心条 */ ]
 }
 ```
 
-- **错误**：`E_SESSION_EXPIRED` `E_LLM_TIMEOUT`
-- **说明**：追问深度上限 3 层，到顶后 `shouldFollowUp` 必为 false；语音转写发生在调用前（M6），本接口只收文本
+- **错误**：`E_SESSION_EXPIRED`（`sessionId` 不存在，或 `turnId` 不是当前待答的那一轮）`E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON`
+- **说明**：
+  - 追问深度上限 3 层，到顶后 `shouldFollowUp` 必为 false
+  - `shouldFollowUp` 为 true 时，`nextTurn.question` **就是**上一轮的 `followUpQuestion`（可加「追问：」前缀），UI 直接播放即可，不要再拼一遍
+  - `patienceDelta` 为负时扣对应面试官的耐心；返回的 `interviewers` 已扣完，UI 不需要自己做减法
+  - 语音转写发生在调用前（M6），本接口只收文本
+- **整场终止**（定稿口径）：**`nextTurn` 缺省即结束**，两种触发——题单问完、或全体面试官耐心归零。UI 收到没有 `nextTurn` 的响应就收舱，把「结束并生成复盘」变成主按钮；此外用户随时可以提前调用 M7。引擎不要另外返回「已结束」标志位，`nextTurn` 的有无就是唯一信号。
 
 ### M6 · 语音链路（引擎内部封装，UI 只感知两个能力开关）
 
 - `ttsSpeak(text)` → Promise<void>：浏览器 SpeechSynthesis；UI 提供「关闭语音」开关
-- `transcribeAudio(blob: Blob)` → Promise<{ text: string }>：MediaRecorder 录音 → ASR API；UI 提供「按住说话」按钮与录音失败提示
-- **降级约定**：`transcribeAudio` 失败 ≥ 2 次自动置 `voiceEnabled=false`，UI 隐藏语音按钮，退化为纯文字模式（不得阻塞流程）
-- **错误**：`E_ASR_FAIL` `E_MIC_DENIED`
+- `transcribeAudio(blob: Blob, apiKey: string)` → Promise<{ text: string }>：ASR API 转写；UI 提供「按住说话」按钮与录音失败提示
+- **分工**（定稿口径）：`getUserMedia` + `MediaRecorder` 的录音生命周期归 **UI**，交给引擎的只有一个 `Blob`。`transcribeAudio` 的签名因此不含 `MediaStream`，ASR 换服务商也不影响按钮实现。
+- **降级约定**：`transcribeAudio` 失败 ≥ 2 次自动关闭「按住说话」按钮，退化为纯文字模式（不得阻塞流程）；`E_MIC_DENIED` 没有重试意义，第一次就直接关
+- **演示模式**：`transcribeAudio` 走 `DEMO_SESSION` 的预置台词，签名不变，UI 不感知；此时 `apiKey` 传空串且不校验
+- **错误**：`E_ASR_FAIL` `E_MIC_DENIED` `E_API_KEY_MISSING`
 
 ### M7 · finishSession —— 结束汇总
 
 - **提供**：引擎 ｜ **调用**：UI（转交报告模块消费）
-- **输入**：`{ sessionId: string }`
+- **输入**：`{ sessionId: string; apiKey: string }`
 - **输出**：`ReportData`
-- **说明**：五维得分逐题加权 → Offer 指数；演示模式返回 `DEMO_SESSION.report`
+- **错误**：`E_SESSION_EXPIRED` `E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON`
+- **说明**：五维得分逐题加权 → Offer 指数；`checklist` 与 `verdict` 由本接口产出，报告模块只渲染不改写
+- **演示模式**：以 `DEMO_SESSION.report` 为底板，但 `turns` / `radar` / `offerIndex` 按**已答轮次实时计算**——答得越少，雷达越接近保底值。写死一份固定报告会让演示当场穿帮
 
 ### M8 · exportHandbook —— 备战手册导出
 
 - **提供**：报告 ｜ **调用**：UI
 - **输入**：`ReportData`
 - **输出**：下载流（.docx）
-- **内容**：高危问题清单 + 每题理想答案骨架 + 注水区修补建议
+- **内容**：由 `ReportData` 直接渲染——`riskyClaims` 注水清单 + `jdMatches` 逐条匹配度 + `checklist` 赛前补强清单 + `turns` 逐轮回放
+- **过渡实现**：报告模块合入前，UI 先用同一份 `ReportData` 导出 Markdown，保证「带走一份东西」这条路径不断
+- **待确认（报告）**：原稿把内容写成「每题理想答案骨架」，但 `ReportData` 里没有这个字段。要么由 M7 在 `checklist` 里给出可抄的答案骨架（改的是 Prompt，不动字段），要么砍掉这一项。定了同步到这里。
 
 ### M9 · renderShareCard —— 分享卡渲染
 
 - **提供**：报告 ｜ **调用**：UI
 - **输入**：`ShareCardData`
 - **输出**：`Blob`（png，1080×1440，canvas 绘制），UI 触发下载
+- **⚠️ ShareCardData 的来源（V0.1 漏写，已补）**：没有任何接口直接返回 `ShareCardData`，它由 **UI 拼装**后再调用 M9：
+
+  | 字段 | 来源 |
+  |---|---|
+  | `offerIndex` `radar` `verdict` | M7 `finishSession` 返回的 `ReportData` |
+  | `pressureLevel` | M4 `startInterview` 的**输入**，UI 全程自行保存 |
+  | `dateISO` | UI 在生成分享卡那一刻取当前时间 |
+
+  即链路为 `M7 → UI 组装 ShareCardData → M9`。`pressureLevel` 特意**没有**加进 `ReportData`（第 2 节字段不变），所以引擎和报告模块都不需要为它改一行。
+- **实现约定**：UI 侧暴露 `registerShareCardRenderer(fn)`，报告模块合入后在应用入口挂载 canvas 绘制实现即可，UI 不需要再改。
+- **过渡实现**：UI 已提供一版 `drawShareCard`，占位用——1080×1440，只画 `ShareCardData` 的四个字段，不引任何外部图片（画布因此不会被污染），落笔前 `await document.fonts.ready`。报告模块接手时把注册那一行换掉即可。
+- **错误**：`E_RENDER_FAIL`（见第 5 节，取不到 `Blob` 时抛；不可重试的浏览器环境问题也走这一码，UI 提示里带上「可以直接截图」）
+- **待确认（评审）**：归属。表上写的是报告模块，但画布上排的只是 `ReportData` 已有的四个字段，UI 侧已经能出图。谁做都行，评审时定一个，别两头维护。
 
 ---
 
@@ -217,11 +250,11 @@ interface ShareCardData {
 | 完整端点 | `POST {baseURL}/chat/completions` | |
 | 鉴权 | Header：`Authorization: Bearer {byok_llm}` | 密钥来自 BYOK 约定（见第 6 节），禁止硬编码 |
 | 模型 | `qwen-plus`（默认，设置页可改） | |
-| 请求体 | `model`、`messages: [{role, content}]`、`temperature`（抽取/评估 0.2，面试官对话 0.7）、`response_format: {type: "json_object"}`、`stream: false` | M2/M3/M5/M7 的结构化输出**必须**开启 json_object |
+| 请求体 | `model`、`messages: [{role, content}]`、`temperature`（抽取/评估 0.2，面试官对话 0.7）、`response_format: {type: "json_object"}`、`stream: false` | 引擎的五个 LLM 接口（M2–M5、M7）结构化输出**必须**开启 json_object |
 | 响应解析 | `choices[0].message.content` → 按对应接口的 JSON 结构解析 | 解析失败映射 `E_LLM_BAD_JSON` |
 | 错误映射 | HTTP 401→`E_API_KEY_MISSING`；429→`E_RATE_LIMIT`；超时(>30s)→`E_LLM_TIMEOUT` | |
 
-`messages` 的 system 模板由引擎的 Prompt 体系维护（见 Spec 第 5 章），M2 抽取、M3 匹配、M5 面试轮次、M7 汇总各用一套模板。
+`messages` 的 system 模板由引擎的 Prompt 体系维护（见 Spec 第 5 章），M2 抽取、M3 匹配、M4 开场、M5 面试轮次、M7 汇总各用一套模板。
 
 ### 4.2 语音识别 ASR API（voice-asr 于 D3–4 验证后定稿）
 
@@ -249,16 +282,19 @@ interface ShareCardData {
 interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 ```
 
+> 引擎抛出的对象只需满足这三项；UI 侧以 `ChamberError` 承接并按 `code` 查表渲染，不解析 `message` 文案。所以 `message` 是给人看的，可以被改写，`code` 不可以。
+
 | 错误码 | 含义 | retryable | UI 表现 |
 |---|---|---|---|
 | `E_API_KEY_MISSING` | 未配置 BYOK 密钥 | 否 | 弹出密钥设置引导 |
 | `E_LLM_TIMEOUT` | 大模型超时 | 是 | 重试按钮 |
-| `E_LLM_BAD_JSON` | 输出格式约束失败 | 是 | 静默重试 1 次，再失败提示 |
+| `E_LLM_BAD_JSON` | 输出格式约束失败 | 是 | 引擎侧静默重试 1 次；仍失败则按可重试提示 |
 | `E_RATE_LIMIT` | 接口限流 | 是 | 提示稍后再试 |
-| `E_ASR_FAIL` | 语音识别失败 | 是 | 提示并建议打字回答 |
+| `E_ASR_FAIL` | 语音识别失败 | 是 | 提示并建议打字回答；累计 2 次收起录音按钮（见 M6） |
 | `E_MIC_DENIED` | 麦克风权限被拒 | 否 | 引导开启权限，退化为文字模式 |
 | `E_PARSE_FAIL` | 文档解析失败 | 否 | 提示换格式或直接粘贴文本 |
-| `E_SESSION_EXPIRED` | 会话失效 | 否 | 回到首页重新开始 |
+| `E_RENDER_FAIL` | 分享卡画不出来（字体未就绪 / 取不到 `Blob`） | 是 | 提示可重试，并说明可以直接截图 |
+| `E_SESSION_EXPIRED` | 内存中的会话已失效（刷新过页面，或提交了不属于当前轮的 `turnId`） | 否 | 回到首页重新开始 |
 
 ---
 
@@ -266,7 +302,9 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 1. 用户密钥仅存 `localStorage`（键名 `byok_llm` / `byok_asr`），只在内存中传递给接口参数
 2. 任何模块不得将密钥写入 console 日志、错误信息或分享内容
-3. 演示模式不读取、不要求任何密钥
+3. 演示模式不读取、不要求任何密钥：UI 在演示模式下不调 `readKey`，传下去的 `apiKey` 恒为空串
+4. **密钥的传递方式**（定稿口径）：凡是要打到云服务的接口，都由调用方把密钥**显式作为入参**传进去——M2、M3、M4、M5、M7 的 `apiKey`，加上 `transcribeAudio` 的第二个参数。引擎与语音模块一律不自己去读 `localStorage`，也不按 `sessionId` 持有密钥。这样密钥的流动路径在函数签名上是可见的，第 1、2 条才检查得动。
+5. 演示模式下 UI 不调 `readKey`，传下去的一律是空串；实现层在演示模式下不得校验它。实战模式遇到空串按 `E_API_KEY_MISSING` 抛。
 
 ---
 
@@ -283,6 +321,15 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 ---
 
 ## 8. 评审确认
+
+**评审时需拍板的 2 项**：
+
+| # | 位置 | 要定什么 | 归属 |
+|---|---|---|---|
+| 1 | M8 | 「理想答案骨架」的字段来源，或砍掉该项 | 报告 |
+| 2 | M9 | 分享卡画布实现归 UI 还是报告（UI 已有过渡版在跑） | 双方 |
+
+其余原先标「待确认」的六项——`pressure` 的作用域、整场终止条件、ASR 密钥入口、录音生命周期归属、M5/M7 的 `apiKey`、M9 的错误码——已按第 3、5、6 节写定的口径直接定稿，都不动第 2 节的数据结构。UI 侧代码已按这套实现，如果评审时要翻案，改动都关在 `src/api/` 里，碰不到页面。
 
 - [ ] 引擎（voice-asr）：接口签名与数据结构可实现　签名：______
 - [ ] 报告（report）：ReportData / ShareCardData 字段满足渲染需求　签名：______
