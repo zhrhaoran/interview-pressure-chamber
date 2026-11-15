@@ -101,13 +101,23 @@ export class MicRecorder {
   }
 }
 
-export async function transcribeAudio(blob: Blob): Promise<{ text: string }> {
+/**
+ * ASR 与 LLM 同一条约定：密钥由调用方显式传进来，本模块不读 localStorage。
+ * 演示模式传空串即可，这里不会去校验它。
+ */
+export async function transcribeAudio(
+  blob: Blob,
+  apiKey: string,
+): Promise<{ text: string }> {
   if (blob.size < 1024) {
     throw new ChamberError("E_ASR_FAIL", "这段录音太短了，没听清", true);
   }
   if (mode === "demo") {
     await new Promise((r) => setTimeout(r, 500));
     return { text: demoTranscript };
+  }
+  if (!apiKey.trim()) {
+    throw new ChamberError("E_API_KEY_MISSING", "实战模式需要先填入语音识别密钥", false);
   }
   // ASR 服务地址与鉴权由 voice-asr 在 D3-4 定稿后填入这里，签名不变。
   throw new ChamberError("E_ASR_FAIL", "语音识别服务还没接入，先用打字回答", true);

@@ -8,6 +8,7 @@ export type ErrorCode =
   | "E_ASR_FAIL"
   | "E_MIC_DENIED"
   | "E_PARSE_FAIL"
+  | "E_RENDER_FAIL"
   | "E_SESSION_EXPIRED";
 
 export interface ApiError {
@@ -49,6 +50,7 @@ export const ERROR_PRESENTATION: Record<
   E_ASR_FAIL: { headline: "刚才那段语音没识别出来", action: "fallback-text" },
   E_MIC_DENIED: { headline: "麦克风权限被拒绝", action: "fallback-text" },
   E_PARSE_FAIL: { headline: "这份文档没能解析出来", action: "fallback-text" },
+  E_RENDER_FAIL: { headline: "分享卡没画出来", action: "retry" },
   E_SESSION_EXPIRED: { headline: "这场面试已经失效", action: "restart" },
 };
 

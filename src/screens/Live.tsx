@@ -306,7 +306,7 @@ function Composer({
     setSeconds(0);
     try {
       const blob = await recorder.stop();
-      const { text: spoken } = await transcribeAudio(blob);
+      const { text: spoken } = await transcribeAudio(blob, chamber.asrKey());
       setText((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
       setVoiceError("");
     } catch (err) {

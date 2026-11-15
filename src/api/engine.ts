@@ -11,7 +11,8 @@ import type {
 import { ChamberError } from "./errors";
 import { DEMO_SESSION, createRunState, type DemoRunState } from "./demoSession";
 
-/** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应。 */
+/** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应。
+ *  约定：凡是会打到 LLM 的接口，apiKey 都由调用方显式传进来，引擎自己不读 localStorage。 */
 export interface Engine {
   extractProfile(input: {
     resumeText: string;
@@ -37,15 +38,17 @@ export interface Engine {
     sessionId: string;
     turnId: string;
     answerText: string;
+    apiKey: string;
   }): Promise<{
     evaluation: AnswerEvaluation;
-    /** 剧本问完时为 undefined，UI 据此把「结束并复盘」变成主按钮。 */
+    /** 题单问完或全体耐心归零时为 undefined，UI 据此收舱。 */
     nextTurn?: QuestionTurn;
     interviewers: InterviewerPersona[];
   }>;
-  finishSession(input: { sessionId: string }): Promise<ReportData>;
+  finishSession(input: { sessionId: string; apiKey: string }): Promise<ReportData>;
 }
 
+/** 压力等级的作用域：起始耐心 = 画像值 / PACE，每轮扣血 = 剧本值 × PACE。夹在 0-100。 */
 const PACE: Record<PressureLevel, number> = {
   intern: 0.4,
   standard: 1,
@@ -199,10 +202,12 @@ export const liveEngine: Engine = {
     assertKey(apiKey);
     return notWired();
   },
-  submitAnswer() {
+  submitAnswer({ apiKey }) {
+    assertKey(apiKey);
     return notWired();
   },
-  finishSession() {
+  finishSession({ apiKey }) {
+    assertKey(apiKey);
     return notWired();
   },
 };

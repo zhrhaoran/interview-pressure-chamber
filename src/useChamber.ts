@@ -61,6 +61,13 @@ export function useChamber() {
     if (!voiceOn) ttsStop();
   }, [voiceOn]);
 
+  /**
+   * BYOK 约定：演示模式一个密钥都不读；实战模式每次调用现取，只作实参往下传，
+   * 引擎与语音模块都不自己去碰 localStorage。
+   */
+  const llmKey = useCallback(() => (mode === "live" ? readKey("byok_llm") : ""), [mode]);
+  const asrKey = useCallback(() => (mode === "live" ? readKey("byok_asr") : ""), [mode]);
+
   const raise = useCallback((err: unknown) => {
     if (err instanceof ChamberError) {
       const meta = ERROR_PRESENTATION[err.code];
@@ -108,8 +115,7 @@ export function useChamber() {
 
   /** 首页主按钮：抽取画像 → 比对 JD → 生成面试官团，三步走完后进入舱内。 */
   const enterChamber = useCallback(() => {
-    // 约定：演示模式不读取、不要求任何密钥。
-    const apiKey = mode === "live" ? readKey("byok_llm") : "";
+    const apiKey = llmKey();
 
     void run("读取简历画像", async () => {
       const nextProfile = await engine.extractProfile({ resumeText, apiKey });
@@ -139,7 +145,7 @@ export function useChamber() {
       setDemoTranscript(scriptedAnswerFor(opened.firstTurn.id));
       setStage("live");
     });
-  }, [engine, jdText, mode, pressure, resumeText, run, types]);
+  }, [engine, jdText, llmKey, pressure, resumeText, run, types]);
 
   const submitAnswer = useCallback(
     (answerText: string) => {
@@ -153,6 +159,7 @@ export function useChamber() {
           sessionId,
           turnId: answered.id,
           answerText: trimmed,
+          apiKey: llmKey(),
         });
         setTurns((prev) => [...prev, { ...answered, answer: trimmed, evaluation: result.evaluation }]);
         setInterviewers(result.interviewers);
@@ -166,17 +173,17 @@ export function useChamber() {
         }
       });
     },
-    [currentTurn, engine, run, sessionId],
+    [currentTurn, engine, llmKey, run, sessionId],
   );
 
   const finish = useCallback(() => {
     void run("汇总这一场", async () => {
-      const summary = await engine.finishSession({ sessionId });
+      const summary = await engine.finishSession({ sessionId, apiKey: llmKey() });
       setReport({ ...summary, turns: turns.length ? turns : summary.turns });
       ttsStop();
       setStage("debrief");
     });
-  }, [engine, run, sessionId, turns]);
+  }, [engine, llmKey, run, sessionId, turns]);
 
   const restart = useCallback(() => {
     ttsStop();
@@ -238,6 +245,7 @@ export function useChamber() {
     voiceOn,
     setVoiceOn,
     micOn,
+    asrKey,
     profile,
     requirements,
     interviewers,

@@ -6,7 +6,7 @@
 > **修改规则**：定稿后任何人改动本文件必须走 Pull Request，并同步通知全部成员
 > **配套文档**：《面试压力测试舱 产品设计 Spec》V1.0（第 4、5 章为本文件的依据）
 >
-> **修订**：V0.1 初稿 → 补 M9 的 `ShareCardData` 组装链路 → 全文一致性复核（补齐 M3/M4/M7 错误码、修正 M5 示例自相矛盾、标注 8 处待拍板项）
+> **修订**：V0.1 初稿 → 补 M9 的 `ShareCardData` 组装链路 → 全文一致性复核（补齐错误码、修正 M5 示例自相矛盾）→ 六处契约缺口定稿：`apiKey` 显式贯穿 M5/M7/`transcribeAudio`，`pressure` 口径、整场终止条件、录音归属写死，新增 `E_RENDER_FAIL`。签名有变，见第 3、6 节
 
 ---
 
@@ -160,12 +160,15 @@ interface ShareCardData {
 - **输出**：`{ sessionId: string; interviewers: InterviewerPersona[]; firstTurn: QuestionTurn }`
 - **错误**：`E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON`
 - **说明**：`interviewers` 即面试官画像卡片的数据源，按 `types` 过滤后返回
-- **待确认（引擎）**：`pressure` 目前只写了「传进去」，没写它改变什么。演示模式的做法是压缩起始耐心（`intern` 放宽、`hell` 收紧，结果夹在 0-100），实战模式请给同一口径
+- **`pressure` 的作用域**（定稿口径，实战模式沿用同一套）：它不改变题目内容，只改变**耐心预算**——
+  - 起始耐心 = 画像里的 `patience` ÷ 压力系数（`intern` 0.4 / `standard` 1 / `hell` 1.35），结果夹在 0-100
+  - 每轮扣血 = 评估给出的 `patienceDelta` × 同一系数
+  - 所以 `hell` 是「起点更薄、掉得更快」，`intern` 是「容错更宽」；两头的效果会叠加
 
 ### M5 · submitAnswer —— 逐轮问答（核心接口）
 
 - **提供**：引擎 ｜ **调用**：UI
-- **输入**：`{ sessionId: string; turnId: string; answerText: string }`
+- **输入**：`{ sessionId: string; turnId: string; answerText: string; apiKey: string }`
 - **输出**：
 
 ```jsonc
@@ -185,23 +188,21 @@ interface ShareCardData {
   - `shouldFollowUp` 为 true 时，`nextTurn.question` **就是**上一轮的 `followUpQuestion`（可加「追问：」前缀），UI 直接播放即可，不要再拼一遍
   - `patienceDelta` 为负时扣对应面试官的耐心；返回的 `interviewers` 已扣完，UI 不需要自己做减法
   - 语音转写发生在调用前（M6），本接口只收文本
-- **待确认（引擎）**：这一场怎么结束。文档目前只写了「3 层到顶」，没写整场终止条件。演示模式的口径是 **`nextTurn` 缺省即结束**（题单问完，或全体面试官耐心归零），UI 据此弹「结束并生成复盘」。实战模式请沿用同一口径，并把 `nextTurn` 标成可选字段
+- **整场终止**（定稿口径）：**`nextTurn` 缺省即结束**，两种触发——题单问完、或全体面试官耐心归零。UI 收到没有 `nextTurn` 的响应就收舱，把「结束并生成复盘」变成主按钮；此外用户随时可以提前调用 M7。引擎不要另外返回「已结束」标志位，`nextTurn` 的有无就是唯一信号。
 
 ### M6 · 语音链路（引擎内部封装，UI 只感知两个能力开关）
 
 - `ttsSpeak(text)` → Promise<void>：浏览器 SpeechSynthesis；UI 提供「关闭语音」开关
-- `transcribeAudio(blob: Blob)` → Promise<{ text: string }>：MediaRecorder 录音 → ASR API；UI 提供「按住说话」按钮与录音失败提示
+- `transcribeAudio(blob: Blob, apiKey: string)` → Promise<{ text: string }>：ASR API 转写；UI 提供「按住说话」按钮与录音失败提示
+- **分工**（定稿口径）：`getUserMedia` + `MediaRecorder` 的录音生命周期归 **UI**，交给引擎的只有一个 `Blob`。`transcribeAudio` 的签名因此不含 `MediaStream`，ASR 换服务商也不影响按钮实现。
 - **降级约定**：`transcribeAudio` 失败 ≥ 2 次自动关闭「按住说话」按钮，退化为纯文字模式（不得阻塞流程）；`E_MIC_DENIED` 没有重试意义，第一次就直接关
-- **演示模式**：`transcribeAudio` 走 `DEMO_SESSION` 的预置台词，签名不变，UI 不感知
-- **错误**：`E_ASR_FAIL` `E_MIC_DENIED`
-- **待确认（引擎）**：两处归属还没定。
-  1. ASR 的密钥从哪进来——第 6 节定了 `byok_asr`，但 `transcribeAudio(blob)` 的签名里没有 `apiKey`，而 M2–M4 都显式传（M5 / M7 的同类缺口见第 6 节第 4 条）。要么补一个入参，要么约定引擎侧提供 `configureAsr({ apiKey })` 之类的初始化入口。
-  2. `getUserMedia` + `MediaRecorder` 的录音生命周期归谁。当前 UI 已经把录音封在按钮里、只交出 `Blob`，`transcribeAudio` 保持上面这个签名就能对接；如果引擎想连录音一起接管，需要同步改 UI 的按钮实现。
+- **演示模式**：`transcribeAudio` 走 `DEMO_SESSION` 的预置台词，签名不变，UI 不感知；此时 `apiKey` 传空串且不校验
+- **错误**：`E_ASR_FAIL` `E_MIC_DENIED` `E_API_KEY_MISSING`
 
 ### M7 · finishSession —— 结束汇总
 
 - **提供**：引擎 ｜ **调用**：UI（转交报告模块消费）
-- **输入**：`{ sessionId: string }`
+- **输入**：`{ sessionId: string; apiKey: string }`
 - **输出**：`ReportData`
 - **错误**：`E_SESSION_EXPIRED` `E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON`
 - **说明**：五维得分逐题加权 → Offer 指数；`checklist` 与 `verdict` 由本接口产出，报告模块只渲染不改写
@@ -231,9 +232,9 @@ interface ShareCardData {
 
   即链路为 `M7 → UI 组装 ShareCardData → M9`。`pressureLevel` 特意**没有**加进 `ReportData`（第 2 节字段不变），所以引擎和报告模块都不需要为它改一行。
 - **实现约定**：UI 侧暴露 `registerShareCardRenderer(fn)`，报告模块合入后在应用入口挂载 canvas 绘制实现即可，UI 不需要再改。
-- **待确认（评审）**：
-  1. M9 失败（canvas 被污染、字体未就绪）拿不到 `Blob` 时映射哪个错误码——第 5 节目前没有对应项。建议在 `E_PARSE_FAIL` 之后补一条 `E_RENDER_FAIL`（不可重试，UI 提示「分享卡没生成出来，可以直接截图」）。这是第 5 节错误码表的新增，不动第 2 节，按本文件规则走 PR。
-  2. 归属。表上写的是报告模块，但画布上排的是 `ReportData` 已有的三个字段，UI 侧的挂载点已经留好。谁做都行，评审时定一个，别两头等。
+- **过渡实现**：UI 已提供一版 `drawShareCard`，占位用——1080×1440，只画 `ShareCardData` 的四个字段，不引任何外部图片（画布因此不会被污染），落笔前 `await document.fonts.ready`。报告模块接手时把注册那一行换掉即可。
+- **错误**：`E_RENDER_FAIL`（见第 5 节，取不到 `Blob` 时抛；不可重试的浏览器环境问题也走这一码，UI 提示里带上「可以直接截图」）
+- **待确认（评审）**：归属。表上写的是报告模块，但画布上排的只是 `ReportData` 已有的四个字段，UI 侧已经能出图。谁做都行，评审时定一个，别两头维护。
 
 ---
 
@@ -292,6 +293,7 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 | `E_ASR_FAIL` | 语音识别失败 | 是 | 提示并建议打字回答；累计 2 次收起录音按钮（见 M6） |
 | `E_MIC_DENIED` | 麦克风权限被拒 | 否 | 引导开启权限，退化为文字模式 |
 | `E_PARSE_FAIL` | 文档解析失败 | 否 | 提示换格式或直接粘贴文本 |
+| `E_RENDER_FAIL` | 分享卡画不出来（字体未就绪 / 取不到 `Blob`） | 是 | 提示可重试，并说明可以直接截图 |
 | `E_SESSION_EXPIRED` | 内存中的会话已失效（刷新过页面，或提交了不属于当前轮的 `turnId`） | 否 | 回到首页重新开始 |
 
 ---
@@ -301,9 +303,8 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 1. 用户密钥仅存 `localStorage`（键名 `byok_llm` / `byok_asr`），只在内存中传递给接口参数
 2. 任何模块不得将密钥写入 console 日志、错误信息或分享内容
 3. 演示模式不读取、不要求任何密钥：UI 在演示模式下不调 `readKey`，传下去的 `apiKey` 恒为空串
-4. **待确认（引擎）**：M5 / M7 的入参里没有 `apiKey`，但第 4.1 节要求它们同样走 LLM 结构化输出，实战模式下必须拿到密钥。两种口径评审时定一个：
-   - (a) M4 开场后引擎按 `sessionId` 在内存里持有本次密钥，后续接口不再传——签名不变，但引擎要处理「页面刷新后 `sessionId` 还在、密钥已没了」的情况，此时按 `E_SESSION_EXPIRED` 回首页；
-   - (b) M5 / M7 补 `apiKey` 入参，与 M2–M4 对齐——签名要改，UI 侧加两行传参。
+4. **密钥的传递方式**（定稿口径）：凡是要打到云服务的接口，都由调用方把密钥**显式作为入参**传进去——M2、M3、M4、M5、M7 的 `apiKey`，加上 `transcribeAudio` 的第二个参数。引擎与语音模块一律不自己去读 `localStorage`，也不按 `sessionId` 持有密钥。这样密钥的流动路径在函数签名上是可见的，第 1、2 条才检查得动。
+5. 演示模式下 UI 不调 `readKey`，传下去的一律是空串；实现层在演示模式下不得校验它。实战模式遇到空串按 `E_API_KEY_MISSING` 抛。
 
 ---
 
@@ -321,20 +322,14 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 ## 8. 评审确认
 
-**评审时需拍板的 8 项**（正文里都标了「待确认」，这里只是汇总，免得到了 PR 现找）：
+**评审时需拍板的 2 项**：
 
 | # | 位置 | 要定什么 | 归属 |
 |---|---|---|---|
-| 1 | M4 | `pressure` 到底改变什么（演示模式：压缩起始耐心） | 引擎 |
-| 2 | M5 | 全场终止条件、`nextTurn` 标为可选 | 引擎 |
-| 3 | M6 | ASR 密钥怎么进 `transcribeAudio` | 引擎 |
-| 4 | M6 | 录音（`getUserMedia` / `MediaRecorder`）归 UI 还是引擎 | 双方 |
-| 5 | M8 | 「理想答案骨架」的字段来源，或砍掉该项 | 报告 |
-| 6 | M9 | 渲染失败的错误码（建议新增 `E_RENDER_FAIL`） | 起草人提，全员确认 |
-| 7 | M9 | 分享卡画布实现归 UI 还是报告 | 双方 |
-| 8 | 第 6 节 | M5 / M7 缺 `apiKey` 入参，二选一 | 引擎 |
+| 1 | M8 | 「理想答案骨架」的字段来源，或砍掉该项 | 报告 |
+| 2 | M9 | 分享卡画布实现归 UI 还是报告（UI 已有过渡版在跑） | 双方 |
 
-这 8 项都没有动第 2 节的数据结构。其中 3、4、8 一旦拍板可能要改 UI 的实现，但都关在 `src/api/` 里，碰不到页面；其余几项只补口径，代码不用动。
+其余原先标「待确认」的六项——`pressure` 的作用域、整场终止条件、ASR 密钥入口、录音生命周期归属、M5/M7 的 `apiKey`、M9 的错误码——已按第 3、5、6 节写定的口径直接定稿，都不动第 2 节的数据结构。UI 侧代码已按这套实现，如果评审时要翻案，改动都关在 `src/api/` 里，碰不到页面。
 
 - [ ] 引擎（voice-asr）：接口签名与数据结构可实现　签名：______
 - [ ] 报告（report）：ReportData / ShareCardData 字段满足渲染需求　签名：______
