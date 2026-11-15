@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+@theme {
+  /* 舱体色：冷钢黑，不是暖黑，避免和常见的米色/纯黑 AI 底色撞脸 */
+  --color-hull: #0a0e13;
+  --color-panel: #10171f;
+  --color-raised: #16202a;
+  --color-rule: #1f2c39;
+  --color-rule-bright: #33475a;
+
+  --color-ink: #e6edf3;
+  --color-dim: #9fb0c0;
+  --color-faint: #5e7183;
+
+  /* 琥珀是唯一的品牌色，只代表「进行中 / 需要注意」 */
+  --color-signal: #f5a524;
+  /* 红绿橙只承载评估语义，不做装饰 */
+  --color-ok: #4fa97f;
+  --color-warn: #e0803c;
+  --color-danger: #d6455d;
+
+  --font-sans: "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-chamber: 2px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-hull);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 舱内网格：只在最底层压一层极淡的结构线，不铺满屏幕 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--color-rule) 42%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-rule) 42%, transparent) 1px, transparent 1px);
+    background-size: 96px 96px;
+    mask-image: radial-gradient(120% 80% at 50% 0%, #000 20%, transparent 78%);
+    z-index: 0;
+  }
+
+  #root {
+    position: relative;
+    z-index: 1;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-signal) 34%, transparent);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  textarea {
+    line-height: 1.7;
+  }
+
+  /* Firefox 有原生滚动条，其余用窄轨，保持面板密度 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-rule-bright) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-rule-bright);
+  }
+}
+
+@layer components {
+  .chamber-panel {
+    background: var(--color-panel);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-chamber);
+  }
+
+  .chamber-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--color-faint);
+    font-weight: 500;
+  }
+
+  .chamber-readout {
+    font-family: var(--font-mono);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.04em;
+    line-height: 0.86;
+  }
+
+  .chamber-field {
+    background: var(--color-hull);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-chamber);
+    color: var(--color-ink);
+  }
+
+  .chamber-field::placeholder {
+    color: color-mix(in srgb, var(--color-faint) 82%, transparent);
+  }
+
+  /* 角标：舱体面板的四颗铆钉，只在主面板上出现 */
+  .riveted {
+    position: relative;
+  }
+
+  .riveted::before,
+  .riveted::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    width: 3px;
+    height: 3px;
+    background: var(--color-rule-bright);
+  }
+
+  .riveted::before {
+    left: 5px;
+  }
+
+  .riveted::after {
+    right: 5px;
+  }
+}
+
+@keyframes chamber-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes chamber-caret {
+  to {
+    opacity: 0;
+  }
+}
+
+.blink {
+  animation: chamber-blink 1.6s steps(1, end) infinite;
+}
+
+.caret::after {
+  content: "▌";
+  color: var(--color-signal);
+  animation: chamber-caret 0.9s steps(1, end) infinite;
+  margin-left: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
