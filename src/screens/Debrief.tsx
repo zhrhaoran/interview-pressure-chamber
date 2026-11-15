@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Chamber } from "../useChamber";
 import {
   DIMENSION_LABEL,
@@ -9,7 +10,9 @@ import {
   type RiskyClaim,
 } from "../types";
 import { Radar } from "../components/Radar";
-import { buildHandbookMarkdown, download } from "../api/handbook";
+import { buildHandbookMarkdown } from "../api/handbook";
+import { download, downloadBlob } from "../api/download";
+import { buildShareCardData, getShareCardRenderer } from "../api/share";
 import { Button, Label, ScoreDial, SectionTitle, Tag } from "../components/ui";
 
 const MATCH_TONE: Record<JDRequirement["match"], "ok" | "warn" | "danger"> = {
@@ -20,7 +23,25 @@ const MATCH_TONE: Record<JDRequirement["match"], "ok" | "warn" | "danger"> = {
 
 export function Debrief({ chamber }: { chamber: Chamber }) {
   const report = chamber.report;
+  const [sharing, setSharing] = useState(false);
+  const [shareError, setShareError] = useState("");
   if (!report) return null;
+
+  const shareCard = getShareCardRenderer();
+
+  const makeShareCard = async () => {
+    if (!shareCard) return;
+    setSharing(true);
+    setShareError("");
+    try {
+      const png = await shareCard(buildShareCardData(report, chamber.pressure));
+      downloadBlob(`面试压力测试舱-${report.offerIndex}.png`, png);
+    } catch (err) {
+      setShareError(err instanceof Error ? err.message : "分享卡没生成出来");
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const index = report.offerIndex;
   const band = index >= 70 ? "text-ok" : index >= 45 ? "text-warn" : "text-danger";
@@ -67,12 +88,20 @@ export function Debrief({ chamber }: { chamber: Chamber }) {
               下载备战手册
             </Button>
             <Button
-              disabled
-              title="M9 renderShareCard 由报告模块（feature/report）提供，尚未合入"
+              disabled={!shareCard || sharing}
+              onClick={makeShareCard}
+              title={
+                shareCard
+                  ? "按 ShareCardData 生成 1080×1440 PNG"
+                  : "M9 renderShareCard 由报告模块（feature/report）提供，合入后即可用"
+              }
             >
-              生成分享卡
+              {sharing ? "生成中" : "生成分享卡"}
             </Button>
           </div>
+          {shareError ? (
+            <p className="mt-2 text-[12px] leading-5 text-danger">{shareError}</p>
+          ) : null}
         </div>
       </section>
 

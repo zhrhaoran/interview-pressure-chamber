@@ -114,6 +114,7 @@ interface ReportData {
 }
 
 interface ShareCardData {
+  // 不由任何接口返回：UI 从 M7 的 ReportData + M4 的输入 pressure + 当前时间拼装，见 M9
   offerIndex: number;
   radar: Record<Dimension, number>;
   verdict: string;
@@ -202,6 +203,17 @@ interface ShareCardData {
 - **提供**：报告 ｜ **调用**：UI
 - **输入**：`ShareCardData`
 - **输出**：`Blob`（png，1080×1440，canvas 绘制），UI 触发下载
+- **⚠️ ShareCardData 的来源（V0.1 漏写，已补）**：没有任何接口直接返回 `ShareCardData`，它由 **UI 拼装**后再调用 M9：
+
+  | 字段 | 来源 |
+  |---|---|
+  | `offerIndex` `radar` `verdict` | M7 `finishSession` 返回的 `ReportData` |
+  | `pressureLevel` | M4 `startInterview` 的**输入**，UI 全程自行保存 |
+  | `dateISO` | UI 在生成分享卡那一刻取当前时间 |
+
+  即链路为 `M7 → UI 组装 ShareCardData → M9`。`pressureLevel` 特意**没有**加进 `ReportData`（第 2 节字段不变），所以引擎和报告模块都不需要为它改一行。
+- **实现约定**：UI 侧暴露 `registerShareCardRenderer(fn)`，报告模块合入后在应用入口挂载 canvas 绘制实现即可，UI 不需要再改。
+- **待补**：M9 失败（canvas 污染、字体未就绪）在画布上取不到 `Blob` 时该映射哪个错误码——第 5 节目前没有对应项。
 
 ---
 

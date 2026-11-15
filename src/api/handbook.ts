@@ -47,12 +47,3 @@ export function buildHandbookMarkdown(report: ReportData): string {
 
   return lines.join("\n");
 }
-
-export function download(filename: string, content: string, type = "text/markdown"): void {
-  const url = URL.createObjectURL(new Blob([content], { type: `${type};charset=utf-8` }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
