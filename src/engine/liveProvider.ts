@@ -18,8 +18,10 @@ import { extractProfile } from "./services/profile";
 
 export class LiveEngineProvider implements InterviewProvider {
   private readonly interviews: LiveInterviewService;
+  private readonly client: JsonLlmClient;
 
-  constructor(private readonly client: JsonLlmClient) {
+  constructor(client: JsonLlmClient) {
+    this.client = client;
     this.interviews = new LiveInterviewService(client);
   }
 

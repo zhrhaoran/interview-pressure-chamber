@@ -57,7 +57,7 @@ export function startInterviewPrompt(input: {
   return [
     {
       role: "system",
-      content: `${jsonOnly}${untrustedData}你是面试编排器。技术面试官深挖项目选型与量化基线；HR 按 STAR 追问行为、动机并在收尾加入压薪谈判；总监考察业务价值、价值观与规划。根据 pressure 设置耐心：intern 75-90、standard 55-75、hell 35-55，压力只影响语气和耐心，不改变评分量规。输出 {interviewers:[{id,type,name,focus,patience}],questions:[{interviewerId,question,dimension,jdRef?,resumeRef?}]}。interviewers 覆盖用户选择的类型，id 使用 interviewer-tech/interviewer-hr/interviewer-director；questions 生成5-8题并覆盖 professional/logic/pressure/honesty/communication 五维，至少一题针对 riskyClaims，至少一题针对 weak JD（如果存在）。引用 JD 时 jdRef 填 req-id，引用简历时 resumeRef 填可回溯出处。`,
+      content: `${jsonOnly}${untrustedData}你是面试编排器。技术面试官深挖项目选型与量化基线；HR 按 STAR 追问行为、动机并在收尾加入压薪谈判；总监考察业务价值、价值观与规划。interviewers.patience 只给 standard 基准值（55-80），压力系数由代码统一计算，pressure 不改变评分量规。输出 {interviewers:[{id,type,name,focus,patience}],questions:[{interviewerId,question,dimension,jdRef?,resumeRef?}]}。interviewers 覆盖用户选择的类型，id 使用 interviewer-tech/interviewer-hr/interviewer-director；questions 生成5-8题并覆盖 professional/logic/pressure/honesty/communication 五维，至少一题针对 riskyClaims，至少一题针对 weak JD（如果存在）。引用 JD 时 jdRef 填 req-id，引用简历时 resumeRef 填可回溯出处。`,
     },
     { role: "user", content: JSON.stringify(input) },
   ];
@@ -93,7 +93,7 @@ export function finishReportPrompt(input: {
   return [
     {
       role: "system",
-      content: `${jsonOnly}${untrustedData}你是面试复盘教练。数值已由系统计算，不得修改。输出 {checklist:string[],verdict:string,handbookItems:[{turnId,idealAnswerOutline,repairAdvice?}]}。checklist 给出3-6条可执行补强建议；verdict 一句话，直接但不侮辱用户；handbookItems 必须且只能覆盖给定 handbookTurnIds，每题给出理想答案骨架，涉及风险表述时给出修补建议。`,
+      content: `${jsonOnly}${untrustedData}你是面试复盘教练。数值已由系统计算，不得修改。输出 {checklist:string[],verdict:string,handbookItems:[{turnId,idealAnswerOutline,repairAdvice?}]}。checklist 给出3-6条可执行补强建议，并将高危题的理想答案结构融入其中；verdict 一句话，直接但不侮辱用户；handbookItems 必须且只能覆盖给定 handbookTurnIds，每题给出理想答案骨架，涉及风险表述时给出修补建议。`,
     },
     { role: "user", content: JSON.stringify(input) },
   ];

@@ -2,14 +2,18 @@ import type { ApiError, ErrorCode } from "../contracts/interview";
 
 export class EngineError extends Error implements ApiError {
   override readonly name = "EngineError";
+  readonly code: ErrorCode;
+  readonly retryable: boolean;
 
   constructor(
-    readonly code: ErrorCode,
+    code: ErrorCode,
     message: string,
-    readonly retryable: boolean,
+    retryable: boolean,
     options?: ErrorOptions,
   ) {
     super(message, options);
+    this.code = code;
+    this.retryable = retryable;
   }
 }
 

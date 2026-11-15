@@ -36,12 +36,17 @@ interface PlannedTurn extends PlannedQuestion {
   id: string;
 }
 
+const PACE: Record<PressureLevel, number> = {
+  intern: 0.4,
+  standard: 1,
+  hell: 1.35,
+};
+
 interface LiveSession {
   id: string;
   profile: ResumeProfile;
   jdMatches: JDRequirement[];
   pressure: PressureLevel;
-  apiKey: string;
   interviewers: InterviewerPersona[];
   riskyClaims: RiskyClaim[];
   queue: PlannedTurn[];
@@ -51,6 +56,7 @@ interface LiveSession {
   turns: QuestionTurn[];
   scoreHistory: DimensionScores[];
   nextTurnNumber: number;
+  ended: boolean;
   report?: ReportData;
 }
 
@@ -72,8 +78,11 @@ function nextTurnId(session: LiveSession): string {
 
 export class LiveInterviewService {
   private readonly sessions = new SessionStore<LiveSession>();
+  private readonly client: JsonLlmClient;
 
-  constructor(private readonly client: JsonLlmClient) {}
+  constructor(client: JsonLlmClient) {
+    this.client = client;
+  }
 
   async startInterview(input: StartInterviewInput): Promise<StartInterviewOutput> {
     if (!input.types.length) {
@@ -132,8 +141,10 @@ export class LiveInterviewService {
       profile: clone(input.profile),
       jdMatches: clone(input.jdMatches),
       pressure: input.pressure,
-      apiKey: input.apiKey,
-      interviewers: clone(result.interviewers),
+      interviewers: result.interviewers.map((item) => ({
+        ...item,
+        patience: clamp(Math.round(item.patience / PACE[input.pressure]), 0, 100),
+      })),
       riskyClaims: clone(input.profile.riskyClaims),
       queue: planned.slice(1),
       currentTurn: firstTurn,
@@ -142,6 +153,7 @@ export class LiveInterviewService {
       turns: [firstTurn],
       scoreHistory: [],
       nextTurnNumber: planned.length + 1,
+      ended: false,
     };
     this.sessions.add(session);
     return {
@@ -153,7 +165,7 @@ export class LiveInterviewService {
 
   async submitAnswer(input: SubmitAnswerInput): Promise<SubmitAnswerOutput> {
     const session = this.sessions.get(input.sessionId);
-    if (session.report || session.currentTurn.id !== input.turnId) {
+    if (session.report || session.ended || session.currentTurn.id !== input.turnId) {
       throw new EngineError(
         "E_SESSION_EXPIRED",
         "当前题目已变化或面试已结束，请按最新状态继续",
@@ -203,7 +215,7 @@ export class LiveInterviewService {
 
     const result = await this.client.completeJson({
       operation: "submitAnswer",
-      apiKey: session.apiKey,
+      apiKey: input.apiKey,
       messages: submitAnswerPrompt({
         profile: session.profile,
         jdMatches: session.jdMatches,
@@ -219,6 +231,9 @@ export class LiveInterviewService {
     });
 
     const evaluation = clone(result.evaluation);
+    evaluation.patienceDelta = Math.round(
+      evaluation.patienceDelta * PACE[session.pressure],
+    );
     if (session.followUpDepth >= 3) {
       evaluation.shouldFollowUp = false;
       delete evaluation.followUpQuestion;
@@ -237,6 +252,14 @@ export class LiveInterviewService {
       claim.status = update.status;
     }
 
+    if (session.interviewers.every((item) => item.patience <= 0)) {
+      session.ended = true;
+      return {
+        evaluation: clone(evaluation),
+        interviewers: clone(session.interviewers),
+      };
+    }
+
     let nextQuestion: PlannedTurn;
     let nextDimension: Dimension;
     if (evaluation.shouldFollowUp) {
@@ -249,10 +272,15 @@ export class LiveInterviewService {
       evaluation.followUpQuestion = nextQuestion.question;
     } else {
       delete evaluation.followUpQuestion;
-      nextQuestion = session.queue.shift() ?? {
-        ...result.nextQuestion,
-        id: nextTurnId(session),
-      };
+      const planned = session.queue.shift();
+      if (!planned) {
+        session.ended = true;
+        return {
+          evaluation: clone(evaluation),
+          interviewers: clone(session.interviewers),
+        };
+      }
+      nextQuestion = planned;
       nextDimension = nextQuestion.dimension;
       session.followUpDepth = 0;
     }
@@ -274,6 +302,25 @@ export class LiveInterviewService {
     if (session.report) return clone(session.report);
 
     const turns = session.turns.filter((turn) => turn.evaluation);
+    if (!turns.length) {
+      session.report = {
+        offerIndex: 0,
+        radar: {
+          professional: 0,
+          logic: 0,
+          pressure: 0,
+          honesty: 0,
+          communication: 0,
+        },
+        turns: [],
+        riskyClaims: clone(session.riskyClaims),
+        jdMatches: clone(session.jdMatches),
+        checklist: ["本场尚未完成任何问答，请先完成至少一轮面试再复盘。"],
+        verdict: "还没有足够的回答用于评估。",
+        handbookItems: [],
+      };
+      return clone(session.report);
+    }
     const radar = calculateRadar(session.scoreHistory);
     const offerIndex = calculateOfferIndex(radar);
     const handbookTurnIds = findHandbookTurnIds(turns);
@@ -286,7 +333,7 @@ export class LiveInterviewService {
     });
     const narrative = await this.client.completeJson({
       operation: "finishSession",
-      apiKey: session.apiKey,
+      apiKey: input.apiKey,
       messages: finishReportPrompt({
         radar,
         offerIndex,

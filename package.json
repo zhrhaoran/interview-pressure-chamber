@@ -1,26 +1,41 @@
 {
-  "name": "interview-pressure-engine",
-  "version": "0.1.0",
+  "name": "pressure-chamber",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "description": "面试压力测试舱 · UI 与语音面试引擎",
   "exports": {
     ".": {
-      "types": "./dist/engine/index.d.ts",
-      "import": "./dist/index.js"
+      "types": "./dist-engine/engine/index.d.ts",
+      "import": "./dist-engine/index.js"
     }
   },
   "scripts": {
-    "build": "tsup src/engine/index.ts --format esm --out-dir dist --clean && tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && tsup src/engine/index.ts --format esm --out-dir dist-engine --clean && tsc -p tsconfig.build.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/noto-sans-sc": "^5.3.1",
+    "mammoth": "^1.13.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.4",
     "@typescript/typescript6": "^6.0.2",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
     "tsup": "^9.0.0",
     "typescript": "^7.0.2",
+    "vite": "^8.3.8",
     "vitest": "^5.1.0"
   }
 }

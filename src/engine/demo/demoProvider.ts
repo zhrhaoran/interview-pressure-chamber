@@ -27,6 +27,7 @@ interface DemoSession {
   interviewers: InterviewerPersona[];
   riskyClaims: RiskyClaim[];
   scriptIndex: number;
+  ended: boolean;
 }
 
 function publicTurn(turn: QuestionTurn): QuestionTurn {
@@ -56,6 +57,7 @@ export class DemoEngineProvider implements InterviewProvider {
       interviewers: clone(DEMO_SESSION.interviewers),
       riskyClaims: clone(DEMO_SESSION.profile.riskyClaims),
       scriptIndex: 0,
+      ended: false,
     };
     this.sessions.add(session);
     return {
@@ -67,7 +69,7 @@ export class DemoEngineProvider implements InterviewProvider {
 
   async submitAnswer(input: SubmitAnswerInput): Promise<SubmitAnswerOutput> {
     const session = this.sessions.get(input.sessionId);
-    if (session.currentTurn.id !== input.turnId || session.scriptIndex < 0) {
+    if (session.ended || session.currentTurn.id !== input.turnId || session.scriptIndex < 0) {
       throw new EngineError(
         "E_SESSION_EXPIRED",
         "当前演示题目已变化，请按页面最新题目作答",
@@ -102,20 +104,18 @@ export class DemoEngineProvider implements InterviewProvider {
     const nextScript = DEMO_SESSION.turns[session.scriptIndex] as
       | QuestionTurn
       | undefined;
-    const nextTurn = nextScript
-      ? publicTurn(nextScript)
-      : {
-          id: `${session.id}-complete`,
-          interviewerId: "interviewer-director",
-          question: "本场演示问答已结束，请点击“结束面试”查看复盘报告。",
-        };
-    session.currentTurn = nextTurn;
-    session.turns.push(nextTurn);
-
     if (!nextScript) {
       session.scriptIndex = -1;
+      session.ended = true;
+      return {
+        evaluation,
+        interviewers: clone(session.interviewers),
+      };
     }
 
+    const nextTurn = publicTurn(nextScript);
+    session.currentTurn = nextTurn;
+    session.turns.push(nextTurn);
     return {
       evaluation,
       nextTurn: clone(nextTurn),

@@ -184,16 +184,18 @@ export interface SubmitAnswerInput {
   sessionId: string;
   turnId: string;
   answerText: string;
+  apiKey: string;
 }
 
 export interface SubmitAnswerOutput {
   evaluation: AnswerEvaluation;
-  nextTurn: QuestionTurn;
+  nextTurn?: QuestionTurn;
   interviewers: InterviewerPersona[];
 }
 
 export interface FinishSessionInput {
   sessionId: string;
+  apiKey: string;
 }
 
 export interface TranscriptionResult {

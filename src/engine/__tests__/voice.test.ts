@@ -15,10 +15,10 @@ class MockMediaRecorder {
   onstop?: () => void;
   onerror?: (event: unknown) => void;
 
-  constructor(
-    readonly stream: MediaStream,
-    options?: MediaRecorderOptions,
-  ) {
+  readonly stream: MediaStream;
+
+  constructor(stream: MediaStream, options?: MediaRecorderOptions) {
+    this.stream = stream;
     this.mimeType = options?.mimeType ?? "audio/webm";
   }
 
@@ -121,7 +121,10 @@ describe("BrowserSpeechSynthesizer", () => {
       voice?: unknown;
       onend?: (event: Event) => void;
       onerror?: () => void;
-      constructor(readonly text: string) {}
+      readonly text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
     }
     vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
     const speaker = new BrowserSpeechSynthesizer();

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { reportDataSchema } from "../../contracts/interview";
+import { reportDataSchema, type QuestionTurn } from "../../contracts/interview";
 import { DEMO_SESSION } from "../demo/DEMO_SESSION";
 import { InterviewEngine } from "../engine";
 import type { JsonLlmClient } from "../providers/openAiCompatible";
@@ -24,8 +24,10 @@ describe("demo engine", () => {
       apiKey: "",
     });
 
-    let currentTurn = started.firstTurn;
+    let currentTurn: QuestionTurn | undefined = started.firstTurn;
     for (const scriptTurn of DEMO_SESSION.turns) {
+      expect(currentTurn).toBeDefined();
+      if (!currentTurn) throw new Error("missing demo turn");
       expect(currentTurn.id).toBe(scriptTurn.id);
       expect(currentTurn.answer).toBeUndefined();
       const transcript = await engine.transcribeAudio(new Blob());
@@ -34,14 +36,15 @@ describe("demo engine", () => {
         sessionId: started.sessionId,
         turnId: currentTurn.id,
         answerText: transcript.text,
+        apiKey: "",
       });
       expect(result.evaluation).toEqual(scriptTurn.evaluation);
       expect(result.interviewers.every((item) => item.patience >= 0)).toBe(true);
       currentTurn = result.nextTurn;
     }
 
-    expect(currentTurn.question).toContain("已结束");
-    const report = await engine.finishSession({ sessionId: started.sessionId });
+    expect(currentTurn).toBeUndefined();
+    const report = await engine.finishSession({ sessionId: started.sessionId, apiKey: "" });
     expect(() => reportDataSchema.parse(report)).not.toThrow();
     expect(report.offerIndex).toBe(63);
     expect(report.turns).toHaveLength(DEMO_SESSION.turns.length);
@@ -68,6 +71,7 @@ describe("demo engine", () => {
         sessionId: started.sessionId,
         turnId: "stale-turn",
         answerText: "回答",
+        apiKey: "",
       }),
     ).rejects.toMatchObject({ code: "E_SESSION_EXPIRED" });
   });
