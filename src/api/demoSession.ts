@@ -12,6 +12,11 @@ import type {
  * 演示模式预置剧本（接口文档第 1 节的 DEMO_SESSION）。
  * 结构必须由 UI 与引擎（voice-asr）共享：实战模式跑通后，
  * 引擎返回的字段要和这里逐一对齐，UI 侧不需要改一行。
+ *
+ * 剧本自身要守住 M5 的三条约定：
+ * 1. shouldFollowUp 为 true 时，下一轮的 question 就是这条 followUpQuestion；
+ * 2. 同一位面试官的追问不跨过 3 层，到顶必须置 false；
+ * 3. 五维都要有真实问答落点，否则报告页的雷达图就是手写出来的假数据。
  */
 
 const PROFILE: ResumeProfile = {
@@ -129,6 +134,7 @@ interface ScriptEntry {
 }
 
 const SCRIPT: ScriptEntry[] = [
+  // ── 张工：对同一个数字往下追，追到第 3 层收手 ─────────────────
   {
     turnId: "t-01",
     interviewerId: "interviewer-tech",
@@ -141,28 +147,46 @@ const SCRIPT: ScriptEntry[] = [
       score: 3,
       tags: ["正面回应", "基线口径不清"],
       shouldFollowUp: true,
-      followUpQuestion: "50 线程是你自己拍的，还是按真实流量估出来的？",
+      followUpQuestion:
+        "追问：50 个并发线程是你自己拍的，还是按真实流量估出来的？",
       patienceDelta: -8,
     },
   },
   {
     turnId: "t-02",
     interviewerId: "interviewer-tech",
+    question: "追问：50 个并发线程是你自己拍的，还是按真实流量估出来的？",
+    resumeRef: "校园二手交易平台 · 性能优化段",
+    scriptedAnswer: "50 是我自己定的……当时没做过流量评估，就是看教程上写这个数。",
+    evaluation: {
+      dimension: "professional",
+      score: 2,
+      tags: ["无流量依据", "本地环境不代表线上"],
+      shouldFollowUp: true,
+      followUpQuestion:
+        "追问：那 190ms 这个数，你怎么确认不是缓存把数据库挡掉了？压测期间的缓存命中率是多少？",
+      patienceDelta: -12,
+    },
+  },
+  {
+    turnId: "t-03",
+    interviewerId: "interviewer-tech",
     question:
-      "追问：优化到 190ms 之后，你怎么确认不是缓存把数据库挡掉了？压测期间的缓存命中率是多少？",
+      "追问：那 190ms 这个数，你怎么确认不是缓存把数据库挡掉了？压测期间的缓存命中率是多少？",
     resumeRef: "校园二手交易平台 · 性能优化段",
     scriptedAnswer: "命中率我大概记得是八成多……这个指标我当时没专门统计。",
     evaluation: {
       dimension: "honesty",
       score: 1,
-      tags: ["回避量化", "数据没有可比性"],
-      shouldFollowUp: true,
-      followUpQuestion: "那也就是说，优化前后的对比其实不成立，对吗？",
+      // 第 3 层到顶，按约定 shouldFollowUp 必须为 false，这里只留一句收尾的判断
+      tags: ["回避量化", "前后不可比", "被问穿"],
+      shouldFollowUp: false,
+      followUpQuestion: "也就是说，优化前后的对比其实不成立，对吗？",
       patienceDelta: -15,
     },
   },
   {
-    turnId: "t-03",
+    turnId: "t-04",
     interviewerId: "interviewer-tech",
     question: "那说一个你能确认的。你写的线程合并，核心线程数设了多少？为什么是这个数？",
     resumeRef: "校园二手交易平台 · 性能优化段",
@@ -176,8 +200,10 @@ const SCRIPT: ScriptEntry[] = [
       patienceDelta: -2,
     },
   },
+
+  // ── 王总监：追设计理由，第二层把人逼到情绪上 ───────────────────
   {
-    turnId: "t-04",
+    turnId: "t-05",
     interviewerId: "interviewer-director",
     question: "细节我不问了，问一句大的：这个项目为什么要上 Redis？不上的行不行？",
     resumeRef: "校园二手交易平台 · 技术选型段",
@@ -185,27 +211,44 @@ const SCRIPT: ScriptEntry[] = [
     evaluation: {
       dimension: "logic",
       score: 2,
-      tags: ["结论先行缺失", "被动解释", "以他人做法代替论证"],
+      tags: ["结论先行缺失", "以他人做法代替论证"],
       shouldFollowUp: true,
-      followUpQuestion: "所以你是在事后给一个已经写完的方案找理由？",
+      followUpQuestion: "追问：所以你是在事后给一个已经写完的方案找理由？",
       patienceDelta: -12,
     },
   },
   {
-    turnId: "t-05",
+    turnId: "t-06",
     interviewerId: "interviewer-director",
-    question: "如果现在坐在你对面的是你自己在面试自己，这个设计你给自己打几分？",
+    question: "追问：所以你是在事后给一个已经写完的方案找理由？",
+    scriptedAnswer: "……是。先写完了才回头补的说法。",
+    evaluation: {
+      dimension: "pressure",
+      score: 2,
+      tags: ["被戳穿后语塞", "承认得晚"],
+      shouldFollowUp: true,
+      followUpQuestion:
+        "追问：如果现在坐在对面的是你自己在面试自己，这个设计你给自己打几分？",
+      patienceDelta: -10,
+    },
+  },
+  {
+    turnId: "t-07",
+    interviewerId: "interviewer-director",
+    question: "追问：如果现在坐在对面的是你自己在面试自己，这个设计你给自己打几分？",
     scriptedAnswer: "60 分。缓存一致性我根本没处理，商品改价之后列表会脏一阵子。",
     evaluation: {
       dimension: "honesty",
       score: 4,
-      tags: ["主动暴露缺陷", "有自我评估", "能指出具体失效场景"],
+      tags: ["主动暴露缺陷", "能指出具体失效场景"],
       shouldFollowUp: false,
-      patienceDelta: 8,
+      patienceDelta: 10,
     },
   },
+
+  // ── 李姐：抠分工与真实参与度 ───────────────────────────────
   {
-    turnId: "t-06",
+    turnId: "t-08",
     interviewerId: "interviewer-hr",
     question: "日均 3000 单——这个项目一共几个人？你自己负责哪一块？",
     resumeRef: "校园二手交易平台 · 数据段",
@@ -219,7 +262,7 @@ const SCRIPT: ScriptEntry[] = [
     },
   },
   {
-    turnId: "t-07",
+    turnId: "t-09",
     interviewerId: "interviewer-hr",
     question: "库存超卖你们是怎么防的？",
     jdRef: "req-1",
@@ -229,12 +272,26 @@ const SCRIPT: ScriptEntry[] = [
       score: 2,
       tags: ["方案不确定", "临场改口"],
       shouldFollowUp: true,
-      followUpQuestion: "乐观锁的话，冲突之后的重试你放在哪一层做？",
+      followUpQuestion: "追问：乐观锁的话，冲突之后的重试你放在哪一层做？",
       patienceDelta: -10,
     },
   },
   {
-    turnId: "t-08",
+    turnId: "t-10",
+    interviewerId: "interviewer-hr",
+    question: "追问：乐观锁的话，冲突之后的重试你放在哪一层做？",
+    jdRef: "req-1",
+    scriptedAnswer: "重试……应该是在 service 层吧，这段其实我没写过，是同组同学做的。",
+    evaluation: {
+      dimension: "honesty",
+      score: 2,
+      tags: ["被问穿", "简历表述超出实际参与"],
+      shouldFollowUp: false,
+      patienceDelta: -14,
+    },
+  },
+  {
+    turnId: "t-11",
     interviewerId: "interviewer-tech",
     question:
       "最后一个。你技能栏写了 Kafka，那说说 partition 和 consumer group 之间到底是什么关系。",
@@ -246,19 +303,24 @@ const SCRIPT: ScriptEntry[] = [
       score: 3,
       tags: ["承认边界", "未强行编造"],
       shouldFollowUp: false,
-      patienceDelta: 0,
+      patienceDelta: -3,
     },
   },
 ];
 
+/**
+ * 这里的 radar 与 offerIndex 只是「一轮都没答就收舱」时的兜底；
+ * 正常流程由 finishSession 按真实 turns 重算（见 engine.ts）。
+ * 数值取跑完 11 轮的实际结果，保证两条路径对得上。
+ */
 const REPORT: ReportData = {
-  offerIndex: 54,
+  offerIndex: 41,
   radar: {
     professional: 2.8,
-    logic: 2.2,
-    pressure: 2.5,
-    honesty: 3.4,
-    communication: 3.1,
+    logic: 2,
+    pressure: 2,
+    honesty: 2.5,
+    communication: 3,
   },
   turns: [],
   riskyClaims: [
@@ -283,6 +345,7 @@ const REPORT: ReportData = {
     "把「P99 从 820 降到 190」重写成有口径的版本：多少并发、什么环境、命中率多少，测不出来就先别写。",
     "缓存一致性必须能讲：改价后列表脏读，你的方案是过期时间、双写还是订阅 binlog，选一个并说清代价。",
     "库存超卖的答法要固定成一句话：乐观锁 update ... where stock > 0，重试放在 service 层，别再提唯一索引。",
+    "没写过的模块别写进项目描述：重试不是你做的就写「同组负责」，被追出来一次，整段经历的可信度都要打折。",
     "技能栏删掉 Kafka，或者补到能讲 partition 与 consumer group 的再平衡，JD 里这是硬要求。",
     "把「四个人里的两块」讲成有边界的分工：接口是你定的还是商量的，冲突怎么解决——这是 req-6 唯一的证据来源。",
   ],

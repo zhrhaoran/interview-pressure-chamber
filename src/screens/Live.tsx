@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Chamber } from "../useChamber";
-import type { QuestionTurn } from "../types";
+import type { AnswerEvaluation, QuestionTurn } from "../types";
 import { DIMENSION_LABEL } from "../types";
 import { scriptedAnswerFor } from "../useChamber";
 import { MicRecorder, transcribeAudio, ttsSpeak } from "../api/voice";
 import { isChamberError } from "../api/errors";
 import { PatienceGauge } from "../components/PatienceGauge";
 import { Typewriter } from "../components/Typewriter";
-import { Button, SectionTitle, Tag, tagTone } from "../components/ui";
+import { Button, ScoreDial, SectionTitle, Tag } from "../components/ui";
 
 export function Live({ chamber }: { chamber: Chamber }) {
   const { currentTurn, turns, interviewers, voiceOn } = chamber;
@@ -32,6 +32,15 @@ export function Live({ chamber }: { chamber: Chamber }) {
     <div className="mx-auto max-w-[1220px] px-4 sm:px-6 lg:flex lg:h-[calc(100dvh-3rem)] lg:flex-col">
       <div className="grid gap-5 py-6 lg:min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_276px]">
         <div className="flex flex-col gap-4 lg:min-h-0">
+          {lastAnswered?.evaluation ? (
+            <LastVerdict
+              evaluation={lastAnswered.evaluation}
+              speakerName={
+                interviewers.find((p) => p.id === lastAnswered.interviewerId)?.name ?? "面试官"
+              }
+            />
+          ) : null}
+
           {currentTurn ? (
             <QuestionPanel
               turn={currentTurn}
@@ -91,13 +100,52 @@ export function Live({ chamber }: { chamber: Chamber }) {
           </div>
           <p className="border-t border-rule pt-3 text-[12px] leading-5 text-faint">
             耐心掉到 0 的那一位，会提前收掉对你的追问。
-            {lastAnswered?.evaluation
-              ? `上一轮打在「${DIMENSION_LABEL[lastAnswered.evaluation.dimension]}」。`
-              : ""}
+            {interviewers.length > 0 ? (
+              <>
+                {" "}
+                现在最低的是
+                <span className="text-warn">
+                  {interviewers.reduce((a, b) => (b.patience < a.patience ? b : a)).name}
+                </span>
+                。
+              </>
+            ) : null}
           </p>
         </aside>
       </div>
     </div>
+  );
+}
+
+/** 刚那一轮的判定：核心循环的即时回报，不该藏进折叠行里。 */
+function LastVerdict({
+  evaluation,
+  speakerName,
+}: {
+  evaluation: AnswerEvaluation;
+  speakerName: string;
+}) {
+  return (
+    <section className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-chamber border-l-2 border-l-rule-bright bg-panel px-3 py-2">
+      <span className="chamber-label">{speakerName} 判定</span>
+      <span className="text-[12px] text-dim">{DIMENSION_LABEL[evaluation.dimension]}</span>
+      <ScoreDial score={evaluation.score} />
+      <span className="flex flex-wrap gap-1.5">
+        {evaluation.tags.map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </span>
+      {evaluation.patienceDelta !== 0 ? (
+        <span
+          className={`chamber-readout ml-auto text-[13px] ${
+            evaluation.patienceDelta < 0 ? "text-danger" : "text-ok"
+          }`}
+        >
+          耐心 {evaluation.patienceDelta > 0 ? "+" : ""}
+          {evaluation.patienceDelta}
+        </span>
+      ) : null}
+    </section>
   );
 }
 
@@ -186,9 +234,7 @@ function ReplayRow({ turn, chamber }: { turn: QuestionTurn; chamber: Chamber }) 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="chamber-label mr-1">{DIMENSION_LABEL[ev.dimension]}</span>
               {ev.tags.map((t) => (
-                <Tag key={t} tone={tagTone(t)}>
-                  {t}
-                </Tag>
+                <Tag key={t}>{t}</Tag>
               ))}
               {ev.followUpQuestion ? (
                 <span className="text-[12px] leading-5 text-faint">

@@ -67,16 +67,6 @@ export function Tag({
   );
 }
 
-/** 标签本身不带语义判断，由调用方按评估结果决定颜色。 */
-const NEGATIVE = ["被问穿", "回避量化", "数据没有可比性", "临场改口", "方案不确定", "以他人做法代替论证"];
-const POSITIVE = ["有依据", "能区分", "主动暴露缺陷", "有自我评估", "能指出", "承认边界", "未强行编造", "正面回应", "回答直接"];
-
-export function tagTone(text: string): keyof typeof TAG_TONE {
-  if (NEGATIVE.some((k) => text.includes(k))) return "danger";
-  if (POSITIVE.some((k) => text.includes(k))) return "ok";
-  return "warn";
-}
-
 export function ScoreDial({ score }: { score: number }) {
   const tone = score >= 4 ? "text-ok" : score >= 3 ? "text-signal" : "text-danger";
   return (

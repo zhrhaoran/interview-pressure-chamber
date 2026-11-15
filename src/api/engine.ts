@@ -87,7 +87,11 @@ export const demoEngine: Engine = {
     run.pressure = pressure;
     run.interviewers = DEMO_SESSION.interviewers
       .filter((p) => types.includes(p.type))
-      .map((p) => ({ ...p, patience: Math.round(p.patience / PACE[pressure]) }));
+      .map((p) => ({
+        ...p,
+        // 压力等级越高，起始耐心越薄；夹在 0-100 内，否则仪表和 aria 上限都会失真
+        patience: Math.max(0, Math.min(100, Math.round(p.patience / PACE[pressure]))),
+      }));
     if (run.interviewers.length === 0) {
       run.interviewers = DEMO_SESSION.interviewers.map((p) => ({ ...p }));
     }

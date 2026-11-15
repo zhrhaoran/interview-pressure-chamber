@@ -157,6 +157,17 @@ export function Debrief({ chamber }: { chamber: Chamber }) {
                     <span className="chamber-label mr-1">
                       {DIMENSION_LABEL[turn.evaluation.dimension]}
                     </span>
+                    <Tag
+                      tone={
+                        turn.evaluation.score >= 4
+                          ? "ok"
+                          : turn.evaluation.score >= 3
+                            ? "warn"
+                            : "danger"
+                      }
+                    >
+                      {turn.evaluation.score}/5
+                    </Tag>
                     {turn.evaluation.tags.map((t) => (
                       <Tag key={t}>{t}</Tag>
                     ))}
