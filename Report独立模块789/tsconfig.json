@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["index.ts", "report-module", "demo", "m7-report", "m8-handbook", "m9-share-card", "../src/types.ts"]
+}
