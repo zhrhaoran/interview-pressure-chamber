@@ -3,7 +3,7 @@ import type { Chamber } from "../useChamber";
 import type { AnswerEvaluation, QuestionTurn } from "../types";
 import { DIMENSION_LABEL } from "../types";
 import { scriptedAnswerFor } from "../useChamber";
-import { MicRecorder, transcribeAudio, ttsSpeak } from "../api/voice";
+import { mergeVoiceTranscript, MicRecorder, transcribeAudio, ttsSpeak } from "../api/voice";
 import { isChamberError } from "../api/errors";
 import { PatienceGauge } from "../components/PatienceGauge";
 import { Typewriter } from "../components/Typewriter";
@@ -307,7 +307,11 @@ function Composer({
     try {
       const blob = await recorder.stop();
       const { text: spoken } = await transcribeAudio(blob, chamber.asrKey());
-      setText((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+      setText((prev) =>
+        prev.trim() && prev.trim() === prefilled.trim()
+          ? spoken
+          : mergeVoiceTranscript(prev, spoken),
+      );
       setVoiceError("");
     } catch (err) {
       if (isChamberError(err)) {
@@ -317,7 +321,7 @@ function Composer({
         setVoiceError("录音没成功，改用打字回答。");
       }
     }
-  }, [chamber]);
+  }, [chamber, prefilled]);
 
   const startRecording = useCallback(async () => {
     setVoiceError("");

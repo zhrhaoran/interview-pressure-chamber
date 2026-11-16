@@ -12,6 +12,8 @@
   },
   "scripts": {
     "dev": "vite",
+    "api": "server\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir server --host 127.0.0.1 --port 8000",
+    "api:reload": "server\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir server --host 127.0.0.1 --port 8000 --reload",
     "build": "tsc --noEmit -p tsconfig.json && tsup src/engine/index.ts --format esm --out-dir dist-engine --clean && tsc -p tsconfig.build.json && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",

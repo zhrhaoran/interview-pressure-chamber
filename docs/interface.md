@@ -345,3 +345,30 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 - [ ] 前端（ui-mvp）：起草人自检通过　签名：______
 
 > 定稿后版本号升级为 V1.0，此后改动一律走 PR。
+
+---
+
+## 9. 独立语音对话后端（新增）
+
+语音陪练使用独立 Python 服务，不改变 M1–M9 的面试接口，也不参与演示模式的预置剧本：
+
+```text
+浏览器录音
+  → POST /api/speech/stt   SenseVoiceSmall（本地 ONNX）
+  → POST /api/chat         千问 OpenAI 兼容接口
+  → POST /api/speech/tts   Kokoro v1.1-zh（本地 ONNX）
+  → 浏览器播放 WAV
+```
+
+| 接口 | 输入 | 输出 |
+|---|---|---|
+| `GET /api/health` | 无 | ASR / LLM / TTS 各自就绪状态 |
+| `POST /api/speech/stt` | multipart `audio` | `{ text: string }` |
+| `POST /api/chat` | `{ text, sessionId? }` | `{ sessionId, reply }` |
+| `POST /api/speech/tts` | `{ text }` | `audio/wav` |
+| `DELETE /api/chat/{sessionId}` | 无 | `{ ok: true }` |
+
+- 开发环境由 Vite 将 `/api` 代理到 `http://127.0.0.1:8000`；生产环境通过 `VITE_VOICE_API_BASE` 指向公网语音后端。
+- 千问密钥只配置在后端 `QWEN_API_KEY` 环境变量中，不进入浏览器、不进入代码仓库。
+- `sense-voice` 与 `kokoro` 模型均使用 sherpa-onnx int8 版本，模型目录由 `.gitignore` 排除。
+- 该链路是非流式：浏览器录完整段话后才进入 STT，TTS 也等待完整文本生成后再返回 WAV。

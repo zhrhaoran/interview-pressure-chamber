@@ -11,7 +11,7 @@ import type {
 import { getEngine, type Mode } from "./api/engine";
 import { DEMO_SESSION } from "./api/demoSession";
 import { ChamberError, ERROR_PRESENTATION, type ErrorCode } from "./api/errors";
-import { configureVoice, setDemoTranscript, ttsStop } from "./api/voice";
+import { ttsStop } from "./api/voice";
 import { readKey } from "./keys";
 
 export type Stage = "intake" | "live" | "debrief";
@@ -54,8 +54,6 @@ export function useChamber() {
   const [report, setReport] = useState<ReportData | null>(null);
 
   const engine = useMemo(() => getEngine(mode), [mode]);
-
-  useEffect(() => configureVoice(mode), [mode]);
 
   useEffect(() => {
     if (!voiceOn) ttsStop();
@@ -142,7 +140,6 @@ export function useChamber() {
       setTurns([]);
       setExhausted(false);
       setCurrentTurn(opened.firstTurn);
-      setDemoTranscript(scriptedAnswerFor(opened.firstTurn.id));
       setStage("live");
     });
   }, [engine, jdText, llmKey, pressure, resumeText, run, types]);
@@ -166,7 +163,6 @@ export function useChamber() {
 
         if (result.nextTurn) {
           setCurrentTurn(result.nextTurn);
-          setDemoTranscript(scriptedAnswerFor(result.nextTurn.id));
         } else {
           setCurrentTurn(null);
           setExhausted(true);
