@@ -3,7 +3,7 @@ import type { Chamber } from "../useChamber";
 import type { AnswerEvaluation, QuestionTurn } from "../types";
 import { DIMENSION_LABEL } from "../types";
 import { scriptedAnswerFor } from "../useChamber";
-import { MicRecorder, transcribeAudio, ttsSpeak } from "../api/voice";
+import { createAudioRecorder, transcribeAudio, ttsSpeak, type AudioRecorder } from "../api/voice";
 import { isChamberError } from "../api/errors";
 import { PatienceGauge } from "../components/PatienceGauge";
 import { Typewriter } from "../components/Typewriter";
@@ -293,7 +293,7 @@ function Composer({
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState("");
-  const mic = useRef<MicRecorder | null>(null);
+  const mic = useRef<AudioRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -322,7 +322,9 @@ function Composer({
   const startRecording = useCallback(async () => {
     setVoiceError("");
     try {
-      mic.current = await MicRecorder.start();
+      const recorder = createAudioRecorder();
+      await recorder.start();
+      mic.current = recorder;
       setRecording(true);
       timer.current = window.setInterval(
         () => setSeconds((s) => s + 1),

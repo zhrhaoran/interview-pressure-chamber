@@ -1,102 +1,44 @@
 /**
- * 跨模块数据结构契约，来源 docs/interface.md 第 2 节。
- * 改动字段请同步该文档并走 PR，不要只改代码。
+ * 类型只有一份：接口文档第 2 节的契约在 src/contracts/interview.ts，引擎与 UI 同源。
+ * 这里只保留 UI 侧的中文标签，不再重复声明字段。
  */
+export type {
+  AnswerEvaluation,
+  ApiError,
+  Dimension,
+  EngineMode,
+  ExtractProfileInput,
+  FinishSessionInput,
+  HandbookItem,
+  InterviewType,
+  InterviewerPersona,
+  JDRequirement,
+  MatchJDInput,
+  MatchJDOutput,
+  PressureLevel,
+  ProjectItem,
+  QuestionTurn,
+  Radar,
+  ReportData,
+  ResumeProfile,
+  RiskyClaim,
+  Score,
+  ShareCardData,
+  StartInterviewInput,
+  StartInterviewOutput,
+  SubmitAnswerInput,
+  SubmitAnswerOutput,
+  TranscriptionResult,
+} from "./contracts/interview";
 
-export type Dimension =
-  | "professional"
-  | "logic"
-  | "pressure"
-  | "honesty"
-  | "communication";
+export { DIMENSIONS } from "./contracts/interview";
 
-export type InterviewType = "tech" | "hr" | "director";
-
-export type PressureLevel = "intern" | "standard" | "hell";
-
-export interface ResumeProfile {
-  basics: {
-    name?: string;
-    degree?: string;
-    major?: string;
-    targetRole?: string;
-  };
-  projects: ProjectItem[];
-  skills: string[];
-  riskyClaims: RiskyClaim[];
-}
-
-export interface ProjectItem {
-  title: string;
-  period?: string;
-  description: string;
-  metrics?: string[];
-}
-
-export interface RiskyClaim {
-  text: string;
-  sourceRef: string;
-  status: "untested" | "verified" | "exposed";
-}
-
-export interface JDRequirement {
-  id: string;
-  text: string;
-  match: "full" | "weak" | "missing";
-  evidence?: string;
-}
-
-export interface InterviewerPersona {
-  id: string;
-  type: InterviewType;
-  name: string;
-  focus: string;
-  patience: number;
-}
-
-export interface QuestionTurn {
-  id: string;
-  interviewerId: string;
-  question: string;
-  jdRef?: string;
-  resumeRef?: string;
-  answer?: string;
-  evaluation?: AnswerEvaluation;
-}
-
-export interface AnswerEvaluation {
-  dimension: Dimension;
-  score: 0 | 1 | 2 | 3 | 4 | 5;
-  tags: string[];
-  shouldFollowUp: boolean;
-  followUpQuestion?: string;
-  patienceDelta: number;
-}
-
-export interface HandbookItem {
-  turnId: string;
-  idealAnswerOutline: string;
-  repairAdvice?: string;
-}
-
-export interface ReportData {
-  offerIndex: number;
-  radar: Record<Dimension, number>;
-  turns: QuestionTurn[];
-  riskyClaims: RiskyClaim[];
-  jdMatches: JDRequirement[];
-  checklist: string[];
-  verdict: string;
-  handbookItems?: HandbookItem[];
-}
-
-export interface ShareCardData {
-  offerIndex: number;
-  radar: Record<Dimension, number>;
-  verdict: string;
-  pressureLevel: PressureLevel;
-  dateISO: string;
-}
+import type {
+  Dimension,
+  InterviewType,
+  JDRequirement,
+  PressureLevel,
+} from "./contracts/interview";
 
 /** 维度与类型的中文标签，UI 侧展示用，不属于跨模块契约。 */
 export const DIMENSION_LABEL: Record<Dimension, string> = {
@@ -106,14 +48,6 @@ export const DIMENSION_LABEL: Record<Dimension, string> = {
   honesty: "表述可信度",
   communication: "沟通表达",
 };
-
-export const DIMENSIONS: Dimension[] = [
-  "professional",
-  "logic",
-  "pressure",
-  "honesty",
-  "communication",
-];
 
 export const INTERVIEW_TYPE_LABEL: Record<InterviewType, string> = {
   tech: "技术面",
