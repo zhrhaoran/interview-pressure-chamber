@@ -8,7 +8,6 @@ import {
 } from "../types";
 import { DEMO_SESSION } from "../engine/index";
 import { ACCEPTED_EXTENSIONS, parseResumeFile } from "../api/parse";
-import { hasLlmKey } from "../keys";
 import { SAMPLE_JD, SAMPLE_RESUME } from "../samples";
 import { Button, Label } from "../components/ui";
 
@@ -202,7 +201,7 @@ function Briefing({ chamber }: { chamber: Chamber }) {
                   {INTERVIEW_TYPE_LABEL[type]}
                   {persona ? ` · ${persona.name}` : ""}
                 </span>
-                {persona && !live ? (
+                {persona ? (
                   <span className="block text-[12px] leading-5 text-faint">{persona.focus}</span>
                 ) : null}
               </span>
@@ -212,7 +211,7 @@ function Briefing({ chamber }: { chamber: Chamber }) {
       </div>
       {live ? (
         <p className="mt-2 text-[12px] leading-5 text-faint">
-          实战模式下，面试官画像由引擎按你的简历生成，这里的名字只是演示名册。
+          实战模式下，这三位面试官由服务器上的独立 Agent 扮演，各自按人设出题、追问和评分。
         </p>
       ) : null}
 
@@ -241,19 +240,11 @@ function Briefing({ chamber }: { chamber: Chamber }) {
       </div>
 
       <div className="mt-6 border-t border-rule pt-3">
-        {live && !hasLlmKey() ? (
-          <button
-            type="button"
-            onClick={() => chamber.setSettingsOpen(true)}
-            className="text-left text-[12px] leading-5 text-warn underline decoration-warn/40 underline-offset-4"
-          >
-            实战模式还缺模型密钥，点这里填
-          </button>
-        ) : (
-          <p className="text-[12px] leading-5 text-faint">
-            演示模式不需要任何密钥，简历和 JD 的内容都不影响剧本走向。
-          </p>
-        )}
+        <p className="text-[12px] leading-5 text-faint">
+          {live
+            ? "实战模式由服务器统一接入千问，简历分析、JD 匹配和面试问答都不需要在浏览器里填写模型密钥。"
+            : "演示模式不需要任何密钥，简历和 JD 的内容都不影响剧本走向。"}
+        </p>
       </div>
     </section>
   );
@@ -273,7 +264,7 @@ function Hatch({ chamber }: { chamber: Chamber }) {
         </Button>
         <p className="text-[12px] leading-5 text-faint">
           {ready
-            ? "接下来抽取简历画像、逐条比对 JD、生成面试官团，大约三秒。"
+            ? "接下来抽取简历画像、逐条比对 JD、由三位 Agent 出题，可能需要十几秒。"
             : "简历和目标 JD 都齐了才能关舱门。"}
         </p>
       </div>

@@ -1,7 +1,9 @@
 /**
  * UI 侧的引擎适配层。
- * 打分、剧本、语音降级这些是引擎（M1–M7）的实现，全部走 src/engine 的公开门面，这里不重做一遍：
- * 只做三件事 —— 切模式、注入第 4.1 节的接入配置、把 EngineError 翻成界面上的 ChamberError。
+ * 演示模式走 src/engine 的剧本门面（引擎模块的实现，UI 不重做一遍）；
+ * 实战模式按 feature/voice-asr 的接法打到服务器上的多 Agent 后端。
+ * 两边都不在浏览器里持有或传递模型密钥：密钥与提示词都在服务器。
+ * 这一层只做三件事：按模式选实现、把引擎/后端错误翻成界面上的 ChamberError、维护当前模式。
  */
 import type {
   AnswerEvaluation,
@@ -13,10 +15,9 @@ import type {
   ResumeProfile,
   InterviewerPersona,
 } from "../types";
-import { readSettings } from "../settings";
-import { ChamberError, toChamberError } from "./errors";
+import { toChamberError } from "./errors";
+import { BackendInterviewProvider } from "./interviewBackend";
 import {
-  OpenAiCompatibleClient,
   configureEngine,
   extractProfile as engineExtractProfile,
   finishSession as engineFinishSession,
@@ -28,24 +29,18 @@ import {
 
 export type Mode = "demo" | "live";
 
-/** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应。
- *  约定：凡是会打到云服务的接口，apiKey 都由调用方显式传进来，引擎自己不读 localStorage。 */
+/** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应；V0.3 起入参不含 apiKey。 */
 export interface Engine {
-  extractProfile(input: {
-    resumeText: string;
-    apiKey: string;
-  }): Promise<ResumeProfile>;
+  extractProfile(input: { resumeText: string }): Promise<ResumeProfile>;
   matchJD(input: {
     profile: ResumeProfile;
     jdText: string;
-    apiKey: string;
   }): Promise<{ requirements: JDRequirement[] }>;
   startInterview(input: {
     profile: ResumeProfile;
     jdMatches: JDRequirement[];
     types: InterviewType[];
     pressure: PressureLevel;
-    apiKey: string;
   }): Promise<{
     sessionId: string;
     interviewers: InterviewerPersona[];
@@ -55,15 +50,16 @@ export interface Engine {
     sessionId: string;
     turnId: string;
     answerText: string;
-    apiKey: string;
   }): Promise<{
     evaluation: AnswerEvaluation;
     /** 题单问完或全体耐心归零时为 undefined，UI 据此收舱。 */
     nextTurn?: QuestionTurn;
     interviewers: InterviewerPersona[];
   }>;
-  finishSession(input: { sessionId: string; apiKey: string }): Promise<ReportData>;
+  finishSession(input: { sessionId: string }): Promise<ReportData>;
 }
+
+const backend = new BackendInterviewProvider();
 
 let mode: Mode = "demo";
 
@@ -71,18 +67,23 @@ export function currentMode(): Mode {
   return mode;
 }
 
-/** 第 4.1 节的 baseURL / 模型是构造期配置，改过一次就要重建客户端；设置面板保存时调一次。 */
-export function configureLlmFromSettings(): void {
-  const { baseURL, model: modelName } = readSettings();
-  configureEngine({
-    llmClient: new OpenAiCompatibleClient({
-      baseUrl: baseURL.trim() || undefined,
-      model: modelName.trim() || undefined,
-    }),
-  });
+/**
+ * 接口文档 V0.2 的入口是 getEngine(mode)，feature/voice-asr 也是这个形状，照它来。
+ * 引擎门面里还有一个自己的模式（决定录音走剧本还是走服务器），两处必须一起切；
+ * 这里做成幂等的，同一模式重复取不再重注，免得把语音健康度计数抹平。
+ */
+export function getEngine(next: Mode): Engine {
+  if (next !== mode) {
+    mode = next;
+    configureEngine({ mode: next });
+  }
+  return next === "demo" ? demoEngine : liveEngine;
 }
 
-configureLlmFromSettings();
+/** 重开一场：清掉引擎里的会话、语音健康度计数与正在播报的语音。 */
+export function resetChamber(): void {
+  resetEngine();
+}
 
 async function attempt<T>(call: () => Promise<T>): Promise<T> {
   try {
@@ -92,46 +93,43 @@ async function attempt<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-/** V0.2 约定：演示模式的 apiKey 恒为空串，只有实战模式要求填。 */
-function requireKey(apiKey: string): void {
-  if (mode === "live" && !apiKey.trim()) {
-    throw new ChamberError("E_API_KEY_MISSING", "实战模式需要先填入模型密钥", false);
-  }
-}
-
-export const engine: Engine = {
+/**
+ * 演示模式仍要过引擎门面，而 src/engine 的入参类型里 apiKey 还没删；
+ * 按 V0.3「密钥不进前端」传空串，等引擎侧一起清掉这个字段。
+ */
+const demoEngine: Engine = {
   extractProfile(input) {
-    requireKey(input.apiKey);
-    return attempt(() => engineExtractProfile(input));
+    return attempt(() => engineExtractProfile({ ...input, apiKey: "" }));
   },
   matchJD(input) {
-    requireKey(input.apiKey);
-    return attempt(() => engineMatchJD(input));
+    return attempt(() => engineMatchJD({ ...input, apiKey: "" }));
   },
   startInterview(input) {
-    requireKey(input.apiKey);
-    return attempt(() => engineStartInterview(input));
+    return attempt(() => engineStartInterview({ ...input, apiKey: "" }));
   },
   submitAnswer(input) {
-    requireKey(input.apiKey);
-    return attempt(() => engineSubmitAnswer(input));
+    return attempt(() => engineSubmitAnswer({ ...input, apiKey: "" }));
   },
   finishSession(input) {
-    requireKey(input.apiKey);
-    return attempt(() => engineFinishSession(input));
+    return attempt(() => engineFinishSession({ ...input, apiKey: "" }));
   },
 };
 
-/**
- * 接口文档 V0.2 写的入口是 getEngine(mode)，这里拆成 setEngineMode + 恒定的 engine 对象：
- * 模式已经由引擎内部路由，返回值再跟着变会让 UI 每切一次模式换一批函数引用。
- */
-export function setEngineMode(next: Mode): void {
-  mode = next;
-  configureEngine({ mode: next });
-}
-
-/** 重开一场：清掉引擎里的会话、语音健康度计数与正在播报的语音。 */
-export function resetChamber(): void {
-  resetEngine();
-}
+/** 实战模式打到服务器上的多 Agent 后端，浏览器不发任何密钥。 */
+const liveEngine: Engine = {
+  extractProfile(input) {
+    return attempt(() => backend.extractProfile(input.resumeText));
+  },
+  matchJD(input) {
+    return attempt(() => backend.matchJD(input.profile, input.jdText));
+  },
+  startInterview(input) {
+    return attempt(() => backend.startInterview(input));
+  },
+  submitAnswer(input) {
+    return attempt(() => backend.submitAnswer(input));
+  },
+  finishSession(input) {
+    return attempt(() => backend.finishSession(input.sessionId));
+  },
+};

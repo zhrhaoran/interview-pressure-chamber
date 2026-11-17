@@ -16,6 +16,8 @@ export function StatusBar({
   onVoice,
   onSettings,
   lockMode,
+  voiceChatOpen,
+  onVoiceChat,
 }: {
   stage: Stage;
   mode: Mode;
@@ -24,6 +26,8 @@ export function StatusBar({
   onVoice: (on: boolean) => void;
   onSettings: () => void;
   lockMode: boolean;
+  voiceChatOpen: boolean;
+  onVoiceChat: (open: boolean) => void;
 }) {
   const index = STAGES.findIndex((s) => s.id === stage);
 
@@ -41,74 +45,100 @@ export function StatusBar({
         </div>
 
         <nav aria-label="流程" className="hidden items-center gap-1 md:flex">
-          {STAGES.map((s, i) => (
-            <span
-              key={s.id}
-              aria-current={s.id === stage ? "step" : undefined}
-              className={`chamber-label px-2 py-1 ${
-                i === index
-                  ? "bg-raised text-signal"
-                  : i < index
-                    ? "text-dim"
-                    : "text-faint"
-              }`}
-            >
-              {i + 0}. {s.name}
+          {voiceChatOpen ? (
+            <span className="chamber-label bg-raised px-2 py-1 text-signal">
+              语音对话
             </span>
-          ))}
+          ) : (
+            STAGES.map((s, i) => (
+              <span
+                key={s.id}
+                aria-current={s.id === stage ? "step" : undefined}
+                className={`chamber-label px-2 py-1 ${
+                  i === index
+                    ? "bg-raised text-signal"
+                    : i < index
+                      ? "text-dim"
+                      : "text-faint"
+                }`}
+              >
+                {i + 0}. {s.name}
+              </span>
+            ))
+          )}
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <div
-            className="flex overflow-hidden rounded-chamber border border-rule"
-            role="group"
-            aria-label="运行模式"
-          >
-            {(["demo", "live"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                disabled={lockMode}
-                onClick={() => onMode(m)}
-                aria-pressed={m === mode}
-                title={
-                  m === "live"
-                    ? "实战模式：需要自己的模型与语音识别密钥"
-                    : "演示模式：走预置剧本，不需要任何密钥"
-                }
-                className={`chamber-label px-2.5 py-1 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  m === mode ? "bg-raised text-signal" : "text-faint hover:text-dim"
-                }`}
+          {voiceChatOpen ? (
+            <button
+              type="button"
+              onClick={() => onVoiceChat(false)}
+              className="chamber-label rounded-chamber border border-rule px-2.5 py-1 text-faint transition-colors hover:border-rule-bright hover:text-dim"
+            >
+              返回面试
+            </button>
+          ) : (
+            <>
+              <div
+                className="flex overflow-hidden rounded-chamber border border-rule"
+                role="group"
+                aria-label="运行模式"
               >
-                {m === "demo" ? "演示" : "实战"}
+                {(["demo", "live"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    disabled={lockMode}
+                    onClick={() => onMode(m)}
+                    aria-pressed={m === mode}
+                    title={
+                      m === "live"
+                        ? "实战模式：简历分析、问答和语音识别统一走服务器"
+                        : "演示模式：走预置剧本，不需要任何密钥"
+                    }
+                    className={`chamber-label px-2.5 py-1 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                      m === mode ? "bg-raised text-signal" : "text-faint hover:text-dim"
+                    }`}
+                  >
+                    {m === "demo" ? "演示" : "实战"}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onVoice(!voiceOn)}
+                disabled={!speechSynthesisAvailable()}
+                aria-pressed={voiceOn}
+                title={
+                  speechSynthesisAvailable()
+                    ? voiceOn
+                      ? "关闭面试官朗读，不影响打字和录音回答"
+                      : "开启面试官朗读"
+                    : "这台浏览器没有语音合成"
+                }
+                className="chamber-label rounded-chamber border border-rule px-2.5 py-1 text-faint transition-colors hover:border-rule-bright hover:text-dim disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                语音 {voiceOn && speechSynthesisAvailable() ? "开" : "关"}
               </button>
-            ))}
-          </div>
 
-          <button
-            type="button"
-            onClick={() => onVoice(!voiceOn)}
-            disabled={!speechSynthesisAvailable()}
-            aria-pressed={voiceOn}
-            title={
-              speechSynthesisAvailable()
-                ? voiceOn
-                  ? "关闭面试官朗读，不影响打字和录音回答"
-                  : "开启面试官朗读"
-                : "这台浏览器没有语音合成"
-            }
-            className="chamber-label rounded-chamber border border-rule px-2.5 py-1 text-faint transition-colors hover:border-rule-bright hover:text-dim disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            语音 {voiceOn && speechSynthesisAvailable() ? "开" : "关"}
-          </button>
+              <button
+                type="button"
+                onClick={() => onVoiceChat(true)}
+                className="chamber-label rounded-chamber border border-signal/40 px-2.5 py-1 text-signal transition-colors hover:bg-signal/10"
+              >
+                语音对话
+              </button>
 
-          <button
-            type="button"
-            onClick={onSettings}
-            className="chamber-label rounded-chamber border border-rule px-2.5 py-1 text-faint transition-colors hover:border-rule-bright hover:text-dim"
-          >
-            设置
-          </button>
+              <button
+                type="button"
+                onClick={onSettings}
+                className="chamber-label rounded-chamber border border-rule px-2.5 py-1 text-faint transition-colors hover:border-rule-bright hover:text-dim"
+              >
+                设置
+              </button>
+            </>
+          )}
         </div>
       </div>
     </header>
