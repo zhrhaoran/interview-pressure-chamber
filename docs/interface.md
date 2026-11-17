@@ -1,4 +1,4 @@
-# 面试压力测试舱 · 接口文档 V0.2（实现对齐草案）
+# 面试压力测试舱 · 接口文档 V0.3（实现对齐草案）
 
 > **状态**：草案，待全员评审定稿
 > **起草**：前端（ui-mvp）
@@ -104,6 +104,12 @@ interface AnswerEvaluation {
   patienceDelta: number;          // 对该面试官耐心值的增减（负值为主）
 }
 
+interface HandbookItem {
+  turnId: string;                 // 对应 QuestionTurn.id
+  idealAnswerOutline: string;     // 理想答案骨架
+  repairAdvice?: string;          // 风险表述的修补建议
+}
+
 interface ReportData {
   offerIndex: number;             // 0-100
   radar: Record<Dimension, number>;  // 五维均分 0-5
@@ -112,6 +118,7 @@ interface ReportData {
   jdMatches: JDRequirement[];     // JD 匹配度汇总
   checklist: string[];            // 赛前补强清单
   verdict: string;                // 一句风格化评语（分享卡用）
+  handbookItems?: HandbookItem[]; // M7 可选返回；UI/报告模块可忽略，M8 可选用
 }
 
 interface ShareCardData {
@@ -206,6 +213,7 @@ interface ShareCardData {
 - **输出**：`ReportData`
 - **错误**：`E_SESSION_EXPIRED` `E_API_KEY_MISSING` `E_LLM_TIMEOUT` `E_LLM_BAD_JSON` `E_LLM_REQUEST_FAILED`
 - **说明**：每轮保存五维分数，代码计算各维均值；V0.2 五维权重均为 20%，加权得到 0–100 的 Offer 指数。`checklist` 与 `verdict` 由本接口产出，报告模块只渲染不改写；重复调用返回同一份缓存报告
+- **可选字段**：`handbookItems` 由实战后端为低分题生成理想答案骨架；报告模块可以忽略，M8 可以选择性消费
 - **提前结束**：用户可提前调用 M7；实战模式没有任何已答轮次时返回五维与 Offer 均为 0 的空报告，不调用 LLM
 - **演示模式**：以 `DEMO_SESSION.report` 为底板，但 `turns` / `radar` / `offerIndex` 按**已答轮次实时计算**——答得越少，雷达越接近保底值。写死一份固定报告会让演示当场穿帮
 
@@ -251,7 +259,7 @@ interface ShareCardData {
 | 完整端点 | `POST {baseURL}/chat/completions` | 由 Python 后端调用，浏览器不直连 |
 | 鉴权 | Header：`Authorization: Bearer ${QWEN_API_KEY}` | 密钥只存在服务器环境变量，禁止硬编码或下发前端 |
 | 模型 | `qwen3.8-flash` | 后端 `.env` 的 `QWEN_MODEL`，统一负责 M2–M5、M7 |
-| 请求体 | `model`、`messages`、`temperature`（抽取/评估 0.2，面试官出题 0.7）、`response_format: {type: "json_object"}`、`stream: false` | 结构化接口必须开启 json_object；网关不支持时自动去掉该字段重试 |
+| 请求体 | `model`、`messages`、`temperature`（抽取/评估 0.2，面试官出题 0.7）、`response_format: {type: "json_object"}`、`enable_thinking: false`、`stream: false` | 结构化接口必须开启 json_object；网关不支持时自动去掉可选字段重试 |
 | 响应解析 | `choices[0].message.content` → 按对应接口的 JSON 结构校验 | 解析或校验失败自动重试一次，仍失败映射 `E_LLM_BAD_JSON` |
 | 错误映射 | HTTP 401→`E_API_KEY_MISSING`；429→`E_RATE_LIMIT`；超时(>90s)→`E_LLM_TIMEOUT` | |
 
@@ -289,16 +297,16 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 | 错误码 | 含义 | retryable | UI 表现 |
 |---|---|---|---|
-| `E_API_KEY_MISSING` | 未配置 BYOK 密钥 | 否 | 弹出密钥设置引导 |
-| `E_LLM_TIMEOUT` | 大模型超时 | 是 | 重试按钮 |
-| `E_LLM_BAD_JSON` | 输出格式约束失败 | 是 | 引擎侧静默重试 1 次；仍失败则按可重试提示 |
-| `E_LLM_REQUEST_FAILED` | 大模型网络、CORS 或非限流 HTTP 请求失败 | 视状态码 | 检查网络/代理；5xx 可重试 |
+| `E_API_KEY_MISSING` | 服务器未配置千问密钥，或密钥无效 | 否 | 提示检查后端 `QWEN_API_KEY`，修复后手动重试 |
+| `E_LLM_TIMEOUT` | 大模型或面试后端超时 | 是 | 重试按钮 |
+| `E_LLM_BAD_JSON` | 输出格式约束失败 | 是 | 后端静默重试 1 次；仍失败则按可重试提示 |
+| `E_LLM_REQUEST_FAILED` | 后端无法连接千问，或千问返回非限流 HTTP 错误 | 视状态码 | 检查后端网络与服务状态；5xx 可重试 |
 | `E_RATE_LIMIT` | 接口限流 | 是 | 提示稍后再试 |
 | `E_ASR_FAIL` | 语音识别失败 | 是 | 提示并建议打字回答；累计 2 次收起录音按钮（见 M6） |
 | `E_MIC_DENIED` | 麦克风权限被拒 | 否 | 引导开启权限，退化为文字模式 |
 | `E_PARSE_FAIL` | 文档解析失败 | 否 | 提示换格式或直接粘贴文本 |
 | `E_RENDER_FAIL` | 分享卡画不出来（字体未就绪 / 取不到 `Blob`） | 是 | 提示可重试，并说明可以直接截图 |
-| `E_SESSION_EXPIRED` | 内存中的会话已失效（刷新过页面、已结束，或提交了不属于当前轮的 `turnId`） | 否 | 回到首页重新开始 |
+| `E_SESSION_EXPIRED` | 后端内存会话不存在、已结束，或提交了不属于当前轮的 `turnId` | 否 | 回到首页重新开始 |
 | `E_SESSION_NOT_READY` | 会话尚不满足操作条件（空回答或未选择面试类型） | 否 | 按提示补齐当前步骤 |
 
 ---
@@ -386,9 +394,41 @@ Python/FastAPI 后端同时承载语音陪练链路和实战面试链路；演�
 | 李姐 | HR 面 | 温和但逐句核对 ownership、STAR、协作冲突、动机与稳定性 |
 | 王总监 | 总监面 | 追问业务价值、资源约束、长期规划和关键决策取舍 |
 
-- 每个 Agent 有独立 system prompt，负责拟定自己维度的题目、评估回答、决定是否追问；后端按五维覆盖把题目组装成 5–8 题的题单。
-- 追问深度上限 3 层；压力等级仍只影响起始耐心和每轮 `patienceDelta`，不改变评分量规。
+### 9.1 面试会话契约
+
+- 所有面试的请求与响应均使用 **camelCase**，字段与第 2 节一致。
+- `sessionId` 由后端内存维护，不写数据库；后端重启后旧 `sessionId` 返回 `E_SESSION_EXPIRED`。
+- 每个会话有独立锁，同一轮只能提交一次回答；重复提交、已结束或 `turnId` 不匹配均返回 `E_SESSION_EXPIRED`。
+- `answer` 请求里的 `answerText` 最长 12000 字符；空回答返回 `E_SESSION_NOT_READY`。
+- `nextTurn` 缺省是唯一的结束信号；题单问完或全体面试官耐心归零时不再返回。
+- `evaluation.patienceDelta` 已经按压力系数换算并扣入返回的 `interviewers`；前端不重复计算。
+- 追问深度上限 3 层。达到上限后即使模型仍给出追问，后端也会强制 `shouldFollowUp=false`。
+- `finish` 结果会缓存在会话中；重复调用返回同一份报告。没有任何已答轮次时返回五维和 Offer 均为 0 的空报告，不调用模型。
+- `DELETE /api/interview/{sessionId}` 可以提前释放后端会话；释放后再提交返回 `E_SESSION_EXPIRED`。
+
+### 9.2 Agent 编排与降级契约
+
+- 三个 Agent 分别拥有独立的 system prompt；每个 Agent 只负责自己被分配的维度，但评估时仍需给出五维分数。
+- 用户可以选择部分面试类型；被选中的每个 Agent 至少贡献一道核心题。
+- 题单总数 5–8 道，五个维度各至少一道核心题；额外题只允许针对 `untested` 风险表述或 `weak`/`missing` JD。
+- 维度优先分配：技术面负责 `professional`/`logic`，HR 负责 `honesty`/`communication`，总监负责 `pressure`，不足时回落到其他已选 Agent。
+- 只有一个面试类型时，该 Agent 会覆盖全部五个维度。
+- 某个 Agent 的出题调用超时或 JSON 失败时，后端为该 Agent 负责的维度生成兜底题；全部 Agent 都失败时才返回 `E_LLM_REQUEST_FAILED`，`E_API_KEY_MISSING` 与 `E_RATE_LIMIT` 不降级、直接上报。
+- 回答评估、追问和 `riskyClaimUpdates` 由当前轮 Agent 完成；追问时保持当前 Agent 和当前主维度，不追问时才从题单切换到下一位。
+
+### 9.3 模型调用与数据契约
+
+- 结构化输出统一要求 `response_format: {type: "json_object"}`；校验失败自动重试 1 次，仍失败返回 `E_LLM_BAD_JSON`。
+- 面试与语音对话统一设置 `enable_thinking: false`；网关不支持时自动去掉该参数重试，避免 reasoning 内容拖慢响应。
+- 后端单次千问请求超时 90 秒；前端面试请求使用 `AbortController`，超时 180 秒后映射 `E_LLM_TIMEOUT`。
+- 简历抽取会过滤掉不在原文中的 `metrics` 和 `riskyClaims.text`；JD 证据必须逐字命中简历候选片段，否则降级为 `missing`。
+- `finish` 返回的 `handbookItems` 是可选字段；报告页可以不展示，M8 可以选择性消费。
+
+### 9.4 部署与安全约束
+
 - 开发环境由 Vite 将 `/api` 代理到 `http://127.0.0.1:8000`；生产环境通过 `VITE_VOICE_API_BASE` 指向公网后端。
 - 千问密钥只配置在后端 `QWEN_API_KEY` 环境变量中，不进入浏览器、不进入代码仓库。
+- 生产环境必须在后端 `CORS_ORIGINS` 中加入 Qoder Sites 域名。
 - `sense-voice` 与 `kokoro` 模型均使用 sherpa-onnx int8 版本，模型目录由 `.gitignore` 排除。
 - 语音链路是非流式的：浏览器录完整段话后才进入 STT，TTS 也等待完整文本生成后再返回 WAV。
+- 当前面试接口尚未内置鉴权和限流；公网部署前应通过反向代理增加访问控制、请求频率限制和配额保护。
