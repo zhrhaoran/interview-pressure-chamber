@@ -93,7 +93,7 @@ export function StatusBar({
                     aria-pressed={m === mode}
                     title={
                       m === "live"
-                        ? "实战模式：需要自己的模型与语音识别密钥"
+                        ? "实战模式：简历分析、问答和语音识别统一走服务器"
                         : "演示模式：走预置剧本，不需要任何密钥"
                     }
                     className={`chamber-label px-2.5 py-1 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${

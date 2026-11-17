@@ -10,27 +10,21 @@ import type {
 } from "../types";
 import { ChamberError, toChamberError } from "./errors";
 import { DEMO_SESSION, createRunState, type DemoRunState } from "./demoSession";
-import { LiveEngineProvider } from "../engine/liveProvider";
-import { OpenAiCompatibleClient } from "../engine/providers/openAiCompatible";
+import { BackendInterviewProvider } from "./interviewBackend";
 
 /** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应。
- *  约定：凡是会打到 LLM 的接口，apiKey 都由调用方显式传进来，引擎自己不读 localStorage。 */
+ *  实战模式的模型密钥与提示词都在服务器，浏览器不再持有或传递密钥。 */
 export interface Engine {
-  extractProfile(input: {
-    resumeText: string;
-    apiKey: string;
-  }): Promise<ResumeProfile>;
+  extractProfile(input: { resumeText: string }): Promise<ResumeProfile>;
   matchJD(input: {
     profile: ResumeProfile;
     jdText: string;
-    apiKey: string;
   }): Promise<{ requirements: JDRequirement[] }>;
   startInterview(input: {
     profile: ResumeProfile;
     jdMatches: JDRequirement[];
     types: InterviewType[];
     pressure: PressureLevel;
-    apiKey: string;
   }): Promise<{
     sessionId: string;
     interviewers: InterviewerPersona[];
@@ -40,14 +34,13 @@ export interface Engine {
     sessionId: string;
     turnId: string;
     answerText: string;
-    apiKey: string;
   }): Promise<{
     evaluation: AnswerEvaluation;
     /** 题单问完或全体耐心归零时为 undefined，UI 据此收舱。 */
     nextTurn?: QuestionTurn;
     interviewers: InterviewerPersona[];
   }>;
-  finishSession(input: { sessionId: string; apiKey: string }): Promise<ReportData>;
+  finishSession(input: { sessionId: string }): Promise<ReportData>;
 }
 
 /** 压力等级的作用域：起始耐心 = 画像值 / PACE，每轮扣血 = 剧本值 × PACE。夹在 0-100。 */
@@ -186,7 +179,7 @@ function offerIndex(radar: ReportData["radar"], turns: QuestionTurn[]): number {
   return Math.max(0, Math.min(100, Math.round(mean * 20 - exposed * 4)));
 }
 
-const liveProvider = new LiveEngineProvider(new OpenAiCompatibleClient());
+const liveProvider = new BackendInterviewProvider();
 
 async function callLive<T>(call: () => Promise<T>): Promise<T> {
   try {
@@ -198,32 +191,21 @@ async function callLive<T>(call: () => Promise<T>): Promise<T> {
 
 export const liveEngine: Engine = {
   extractProfile(input) {
-    assertKey(input.apiKey);
-    return callLive(() => liveProvider.extractProfile(input));
+    return callLive(() => liveProvider.extractProfile(input.resumeText));
   },
   matchJD(input) {
-    assertKey(input.apiKey);
-    return callLive(() => liveProvider.matchJD(input));
+    return callLive(() => liveProvider.matchJD(input.profile, input.jdText));
   },
   startInterview(input) {
-    assertKey(input.apiKey);
     return callLive(() => liveProvider.startInterview(input));
   },
   submitAnswer(input) {
-    assertKey(input.apiKey);
     return callLive(() => liveProvider.submitAnswer(input));
   },
   finishSession(input) {
-    assertKey(input.apiKey);
-    return callLive(() => liveProvider.finishSession(input));
+    return callLive(() => liveProvider.finishSession(input.sessionId));
   },
 };
-
-function assertKey(apiKey: string) {
-  if (!apiKey.trim()) {
-    throw new ChamberError("E_API_KEY_MISSING", "实战模式需要先填入模型密钥", false);
-  }
-}
 
 export type Mode = "demo" | "live";
 

@@ -14,6 +14,7 @@ import { ChamberError, ERROR_PRESENTATION, type ErrorCode } from "./api/errors";
 import { ttsStop } from "./api/voice";
 import { readKey } from "./keys";
 
+
 export type Stage = "intake" | "live" | "debrief";
 
 export interface Notice {
@@ -59,11 +60,7 @@ export function useChamber() {
     if (!voiceOn) ttsStop();
   }, [voiceOn]);
 
-  /**
-   * BYOK 约定：演示模式一个密钥都不读；实战模式每次调用现取，只作实参往下传，
-   * 引擎与语音模块都不自己去碰 localStorage。
-   */
-  const llmKey = useCallback(() => (mode === "live" ? readKey("byok_llm") : ""), [mode]);
+  /** 面试分析与问答统一走服务器；本地只保留可选的 ASR 直连兜底密钥。 */
   const asrKey = useCallback(() => (mode === "live" ? readKey("byok_asr") : ""), [mode]);
 
   const raise = useCallback((err: unknown) => {
@@ -113,17 +110,14 @@ export function useChamber() {
 
   /** 首页主按钮：抽取画像 → 比对 JD → 生成面试官团，三步走完后进入舱内。 */
   const enterChamber = useCallback(() => {
-    const apiKey = llmKey();
-
     void run("读取简历画像", async () => {
-      const nextProfile = await engine.extractProfile({ resumeText, apiKey });
+      const nextProfile = await engine.extractProfile({ resumeText });
       setProfile(nextProfile);
 
       setBusy("逐条比对 JD");
       const { requirements: reqs } = await engine.matchJD({
         profile: nextProfile,
         jdText,
-        apiKey,
       });
       setRequirements(reqs);
 
@@ -133,7 +127,6 @@ export function useChamber() {
         jdMatches: reqs,
         types,
         pressure,
-        apiKey,
       });
       setSessionId(opened.sessionId);
       setInterviewers(opened.interviewers);
@@ -142,7 +135,7 @@ export function useChamber() {
       setCurrentTurn(opened.firstTurn);
       setStage("live");
     });
-  }, [engine, jdText, llmKey, pressure, resumeText, run, types]);
+  }, [engine, jdText, pressure, resumeText, run, types]);
 
   const submitAnswer = useCallback(
     (answerText: string) => {
@@ -156,7 +149,6 @@ export function useChamber() {
           sessionId,
           turnId: answered.id,
           answerText: trimmed,
-          apiKey: llmKey(),
         });
         setTurns((prev) => [...prev, { ...answered, answer: trimmed, evaluation: result.evaluation }]);
         setInterviewers(result.interviewers);
@@ -169,17 +161,17 @@ export function useChamber() {
         }
       });
     },
-    [currentTurn, engine, llmKey, run, sessionId],
+    [currentTurn, engine, run, sessionId],
   );
 
   const finish = useCallback(() => {
     void run("汇总这一场", async () => {
-      const summary = await engine.finishSession({ sessionId, apiKey: llmKey() });
+      const summary = await engine.finishSession({ sessionId });
       setReport({ ...summary, turns: turns.length ? turns : summary.turns });
       ttsStop();
       setStage("debrief");
     });
-  }, [engine, llmKey, run, sessionId, turns]);
+  }, [engine, run, sessionId, turns]);
 
   const restart = useCallback(() => {
     ttsStop();

@@ -1,25 +1,18 @@
 /**
- * BYOK 密钥，接口文档第 6 节。
- * 只进 localStorage，只在参数里传递，不写日志、不进错误信息、不进分享内容。
+ * 浏览器本地只保留可选的语音识别兜底密钥。
+ * 面试分析与问答统一由服务器接入千问，模型密钥不进入前端。
  */
 
-const LLM_KEY = "byok_llm";
 const ASR_KEY = "byok_asr";
 
-type KeyName = typeof LLM_KEY | typeof ASR_KEY;
+type KeyName = typeof ASR_KEY;
 
 export const KEY_META: Record<KeyName, { label: string; hint: string }> = {
-  byok_llm: {
-    label: "大模型密钥",
-    hint: "OpenAI 兼容协议，直接存在这台浏览器的 localStorage 里，不会上传到任何地方。",
-  },
   byok_asr: {
-    label: "语音识别密钥",
-    hint: "不填则录音功能保持关闭，回答改用打字。",
+    label: "语音识别兜底密钥",
+    hint: "服务器语音识别不可用时才会用到；不填则自动退回打字回答。",
   },
 };
-
-export const KEY_NAMES = [LLM_KEY, ASR_KEY] as const;
 
 function storage(): Storage | null {
   try {
@@ -39,8 +32,4 @@ export function writeKey(name: KeyName, value: string): void {
   if (!store) return;
   if (trimmed) store.setItem(name, trimmed);
   else store.removeItem(name);
-}
-
-export function hasLlmKey(): boolean {
-  return readKey(LLM_KEY).length > 0;
 }
