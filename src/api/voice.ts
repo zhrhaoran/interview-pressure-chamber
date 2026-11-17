@@ -1,22 +1,25 @@
 import { ChamberError, toChamberError } from "./errors";
-import type { Mode } from "./engine";
+import { currentMode } from "./engine";
+import { isVoiceInputEnabled as engineIsVoiceInputEnabled } from "../engine/index";
 import { ParaformerAsrProvider } from "../engine/providers/asr/paraformer";
+import { speechToText } from "./voiceChat";
 
 /**
- * M6 · 语音链路。UI 只感知两个能力：ttsSpeak 与 transcribeAudio，
- * 外加一个「关闭语音」开关。ASR 的具体服务由 voice-asr 分支定稿。
+ * UI 用它决定「按住说话」要不要出现，这条判定还没归到语音模块。
+ * 演示模式沿用引擎的语音健康度；实战模式的录音直接打到语音后端，
+ * 真正该看的是 getVoiceHealth()，等 feature/voice-asr 定下判法再换。
  */
-
-let mode: Mode = "demo";
-let demoTranscript = "";
-
-export function configureVoice(nextMode: Mode): void {
-  mode = nextMode;
+export function isVoiceInputEnabled(): boolean {
+  return currentMode() === "demo" ? engineIsVoiceInputEnabled() : true;
 }
 
-/** 演示模式下，录音返回当前这一轮的预置回答。 */
-export function setDemoTranscript(text: string): void {
-  demoTranscript = text;
+export function mergeVoiceTranscript(current: string, spoken: string): string {
+  const addition = spoken.trim();
+  if (!addition) return current;
+  const existing = current.trimEnd();
+  if (!existing.trim()) return addition;
+  if (existing.includes(addition)) return existing;
+  return `${existing} ${addition}`;
 }
 
 export function speechSynthesisAvailable(): boolean {
@@ -103,8 +106,8 @@ export class MicRecorder {
 }
 
 /**
- * ASR 与 LLM 同一条约定：密钥由调用方显式传进来，本模块不读 localStorage。
- * 演示模式传空串即可，这里不会去校验它。
+ * 所有录音都优先进入本地语音后端。只有后端不可用且调用方提供了
+ * 百炼 ASR Key 时，才回退到旧的浏览器直连 Paraformer 链路。
  */
 export async function transcribeAudio(
   blob: Blob,
@@ -113,16 +116,16 @@ export async function transcribeAudio(
   if (blob.size < 1024) {
     throw new ChamberError("E_ASR_FAIL", "这段录音太短了，没听清", true);
   }
-  if (mode === "demo") {
-    await new Promise((r) => setTimeout(r, 500));
-    return { text: demoTranscript };
-  }
-  if (!apiKey.trim()) {
-    throw new ChamberError("E_API_KEY_MISSING", "实战模式需要先填入语音识别密钥", false);
-  }
   try {
-    return await new ParaformerAsrProvider({ apiKey }).transcribeAudio(blob);
-  } catch (error) {
-    throw toChamberError(error, "E_ASR_FAIL");
+    return { text: await speechToText(blob) };
+  } catch (backendError) {
+    if (apiKey.trim()) {
+      try {
+        return await new ParaformerAsrProvider({ apiKey }).transcribeAudio(blob);
+      } catch (error) {
+        throw toChamberError(error, "E_ASR_FAIL");
+      }
+    }
+    throw toChamberError(backendError, "E_ASR_FAIL");
   }
 }

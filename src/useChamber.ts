@@ -8,10 +8,10 @@ import type {
   ResumeProfile,
   InterviewerPersona,
 } from "./types";
-import { getEngine, type Mode } from "./api/engine";
-import { DEMO_SESSION } from "./api/demoSession";
+import { getEngine, resetChamber, type Mode } from "./api/engine";
+import { DEMO_SESSION } from "./engine/index";
 import { ChamberError, ERROR_PRESENTATION, type ErrorCode } from "./api/errors";
-import { configureVoice, setDemoTranscript, ttsStop } from "./api/voice";
+import { isVoiceInputEnabled, ttsStop } from "./api/voice";
 import { readKey } from "./keys";
 
 export type Stage = "intake" | "live" | "debrief";
@@ -24,9 +24,9 @@ export interface Notice {
   retryable: boolean;
 }
 
-/** 演示模式下，每一轮的预置回答，用于「自动演示」和录音转写。 */
+/** 演示模式下每一轮的预置回答，供「自动演示」把答案填进输入框。 */
 export function scriptedAnswerFor(turnId: string): string {
-  return DEMO_SESSION.script.find((e) => e.turnId === turnId)?.scriptedAnswer ?? "";
+  return DEMO_SESSION.turns.find((turn) => turn.id === turnId)?.answer ?? "";
 }
 
 export function useChamber() {
@@ -41,8 +41,7 @@ export function useChamber() {
   const [types, setTypes] = useState<InterviewType[]>(["tech", "director", "hr"]);
   const [pressure, setPressure] = useState<PressureLevel>("standard");
   const [voiceOn, setVoiceOn] = useState(true);
-  const [micOn, setMicOn] = useState(true);
-  const asrFails = useRef(0);
+  const [micDenied, setMicDenied] = useState(false);
 
   const [profile, setProfile] = useState<ResumeProfile | null>(null);
   const [requirements, setRequirements] = useState<JDRequirement[]>([]);
@@ -55,17 +54,11 @@ export function useChamber() {
 
   const engine = useMemo(() => getEngine(mode), [mode]);
 
-  useEffect(() => configureVoice(mode), [mode]);
-
   useEffect(() => {
     if (!voiceOn) ttsStop();
   }, [voiceOn]);
 
-  /**
-   * BYOK 约定：演示模式一个密钥都不读；实战模式每次调用现取，只作实参往下传，
-   * 引擎与语音模块都不自己去碰 localStorage。
-   */
-  const llmKey = useCallback(() => (mode === "live" ? readKey("byok_llm") : ""), [mode]);
+  /** 面试分析与问答统一走服务器；本地只保留可选的 ASR 直连兜底密钥。 */
   const asrKey = useCallback(() => (mode === "live" ? readKey("byok_asr") : ""), [mode]);
 
   const raise = useCallback((err: unknown) => {
@@ -115,17 +108,14 @@ export function useChamber() {
 
   /** 首页主按钮：抽取画像 → 比对 JD → 生成面试官团，三步走完后进入舱内。 */
   const enterChamber = useCallback(() => {
-    const apiKey = llmKey();
-
     void run("读取简历画像", async () => {
-      const nextProfile = await engine.extractProfile({ resumeText, apiKey });
+      const nextProfile = await engine.extractProfile({ resumeText });
       setProfile(nextProfile);
 
       setBusy("逐条比对 JD");
       const { requirements: reqs } = await engine.matchJD({
         profile: nextProfile,
         jdText,
-        apiKey,
       });
       setRequirements(reqs);
 
@@ -135,17 +125,15 @@ export function useChamber() {
         jdMatches: reqs,
         types,
         pressure,
-        apiKey,
       });
       setSessionId(opened.sessionId);
       setInterviewers(opened.interviewers);
       setTurns([]);
       setExhausted(false);
       setCurrentTurn(opened.firstTurn);
-      setDemoTranscript(scriptedAnswerFor(opened.firstTurn.id));
       setStage("live");
     });
-  }, [engine, jdText, llmKey, pressure, resumeText, run, types]);
+  }, [engine, jdText, pressure, resumeText, run, types]);
 
   const submitAnswer = useCallback(
     (answerText: string) => {
@@ -159,36 +147,33 @@ export function useChamber() {
           sessionId,
           turnId: answered.id,
           answerText: trimmed,
-          apiKey: llmKey(),
         });
         setTurns((prev) => [...prev, { ...answered, answer: trimmed, evaluation: result.evaluation }]);
         setInterviewers(result.interviewers);
 
         if (result.nextTurn) {
           setCurrentTurn(result.nextTurn);
-          setDemoTranscript(scriptedAnswerFor(result.nextTurn.id));
         } else {
           setCurrentTurn(null);
           setExhausted(true);
         }
       });
     },
-    [currentTurn, engine, llmKey, run, sessionId],
+    [currentTurn, engine, run, sessionId],
   );
 
   const finish = useCallback(() => {
     void run("汇总这一场", async () => {
-      const summary = await engine.finishSession({ sessionId, apiKey: llmKey() });
+      const summary = await engine.finishSession({ sessionId });
       setReport({ ...summary, turns: turns.length ? turns : summary.turns });
       ttsStop();
       setStage("debrief");
     });
-  }, [engine, llmKey, run, sessionId, turns]);
+  }, [engine, run, sessionId, turns]);
 
   const restart = useCallback(() => {
-    ttsStop();
-    asrFails.current = 0;
-    setMicOn(true);
+    resetChamber();
+    setMicDenied(false);
     setStage("intake");
     setNotice(null);
     setReport(null);
@@ -209,18 +194,13 @@ export function useChamber() {
   }, []);
 
   /**
-   * M6 降级约定：识别失败累计 2 次才收起语音按钮，退化成纯文字，不阻塞流程；
-   * 权限被拒（E_MIC_DENIED）没有重试意义，直接收。
+   * M6 降级约定：连续识别失败由引擎的语音健康度判定（isVoiceInputEnabled），UI 只读结果；
+   * 权限被拒（E_MIC_DENIED）没有重试意义，直接收起话筒。
    */
   const onVoiceFailure = useCallback(
     (err: unknown) => {
       raise(err);
-      if (err instanceof ChamberError && err.code === "E_MIC_DENIED") {
-        setMicOn(false);
-        return;
-      }
-      asrFails.current += 1;
-      if (asrFails.current >= 2) setMicOn(false);
+      if (err instanceof ChamberError && err.code === "E_MIC_DENIED") setMicDenied(true);
     },
     [raise],
   );
@@ -244,7 +224,7 @@ export function useChamber() {
     setPressure,
     voiceOn,
     setVoiceOn,
-    micOn,
+    micOn: !micDenied && isVoiceInputEnabled(),
     asrKey,
     profile,
     requirements,

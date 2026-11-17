@@ -45,7 +45,7 @@ export const ERROR_PRESENTATION: Record<
   ErrorCode,
   { headline: string; action: ErrorAction }
 > = {
-  E_API_KEY_MISSING: { headline: "还没有配置模型密钥", action: "open-key-settings" },
+  E_API_KEY_MISSING: { headline: "服务器尚未配置千问密钥", action: "retry" },
   E_LLM_TIMEOUT: { headline: "模型响应超时", action: "retry" },
   E_LLM_BAD_JSON: { headline: "模型没有按约定的格式返回", action: "retry" },
   E_LLM_REQUEST_FAILED: { headline: "模型服务连接失败", action: "retry" },
