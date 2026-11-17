@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 const reduceMotion = () =>
   typeof window !== "undefined" &&
@@ -8,17 +8,13 @@ const reduceMotion = () =>
 export function Typewriter({
   text,
   speed = 15,
-  onDone,
 }: {
   text: string;
   speed?: number;
-  onDone?: () => void;
 }) {
   const [shown, setShown] = useState(reduceMotion() ? text.length : 0);
-  const done = useRef(false);
 
   useEffect(() => {
-    done.current = false;
     if (reduceMotion()) {
       setShown(text.length);
       return;
@@ -35,13 +31,6 @@ export function Typewriter({
     }, speed);
     return () => clearInterval(timer);
   }, [text, speed]);
-
-  useEffect(() => {
-    if (shown >= text.length && !done.current) {
-      done.current = true;
-      onDone?.();
-    }
-  }, [shown, text.length, onDone]);
 
   const typing = shown < text.length;
 

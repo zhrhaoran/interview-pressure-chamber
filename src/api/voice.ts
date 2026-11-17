@@ -1,16 +1,17 @@
 import { ChamberError, toChamberError } from "./errors";
-import { currentMode } from "./engine";
-import { isVoiceInputEnabled as engineIsVoiceInputEnabled } from "../engine/index";
 import { ParaformerAsrProvider } from "../engine/providers/asr/paraformer";
+import { VoiceHealthTracker } from "../engine/providers/asr/types";
 import { speechToText } from "./voiceChat";
 
 /**
- * UI 用它决定「按住说话」要不要出现，这条判定还没归到语音模块。
- * 演示模式沿用引擎的语音健康度；实战模式的录音直接打到语音后端，
- * 真正该看的是 getVoiceHealth()，等 feature/voice-asr 定下判法再换。
+ * M6 降级约定：语音识别连续失败 2 次就收起「按住说话」，退化成纯文字，不阻塞流程。
+ * 两种模式的录音都只经过这一层，所以健康度也记在这里；
+ * 换模式、换会话都不重置它——一次演示里识别不行就是不行。
  */
+const voiceHealth = new VoiceHealthTracker();
+
 export function isVoiceInputEnabled(): boolean {
-  return currentMode() === "demo" ? engineIsVoiceInputEnabled() : true;
+  return voiceHealth.voiceEnabled;
 }
 
 export function mergeVoiceTranscript(current: string, spoken: string): string {
@@ -106,8 +107,8 @@ export class MicRecorder {
 }
 
 /**
- * 所有录音都优先进入本地语音后端。只有后端不可用且调用方提供了
- * 百炼 ASR Key 时，才回退到旧的浏览器直连 Paraformer 链路。
+ * 录音优先走本地语音后端；后端不可用且调用方给了百炼 Key 时，
+ * 才回退到浏览器直连 Paraformer 的旧链路。
  */
 export async function transcribeAudio(
   blob: Blob,
@@ -117,15 +118,21 @@ export async function transcribeAudio(
     throw new ChamberError("E_ASR_FAIL", "这段录音太短了，没听清", true);
   }
   try {
-    return { text: await speechToText(blob) };
+    const text = await speechToText(blob);
+    voiceHealth.recordSuccess();
+    return { text };
   } catch (backendError) {
     if (apiKey.trim()) {
       try {
-        return await new ParaformerAsrProvider({ apiKey }).transcribeAudio(blob);
+        const result = await new ParaformerAsrProvider({ apiKey }).transcribeAudio(blob);
+        voiceHealth.recordSuccess();
+        return result;
       } catch (error) {
+        voiceHealth.recordFailure();
         throw toChamberError(error, "E_ASR_FAIL");
       }
     }
+    voiceHealth.recordFailure();
     throw toChamberError(backendError, "E_ASR_FAIL");
   }
 }

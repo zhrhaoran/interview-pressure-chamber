@@ -1,3 +1,12 @@
+import { z, type ZodType } from "zod";
+import {
+  answerEvaluationSchema,
+  interviewerPersonaSchema,
+  jdRequirementSchema,
+  questionTurnSchema,
+  reportDataSchema,
+  resumeProfileSchema,
+} from "../contracts/interview";
 import type {
   AnswerEvaluation,
   InterviewType,
@@ -75,27 +84,48 @@ function post<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
   }, timeoutMs);
 }
 
+/**
+ * 响应先过一遍第 2 节的契约再交给界面：越界的 offerIndex、缺字段的 turn
+ * 直接落到雷达和耐心条上，只会画出一张看不出问题的错图。
+ * 只判定不裁剪——校验通过后仍返回原始对象，后端将来新增字段不会被吞掉。
+ */
+function against<T>(schema: ZodType<T>, data: unknown, what: string): T {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    const detail = parsed.error.issues
+      .slice(0, 3)
+      .map((issue) => `${issue.path.join(".") || what}：${issue.message}`)
+      .join("；");
+    throw new ChamberError(
+      "E_LLM_BAD_JSON",
+      `面试后端返回的数据不符合接口约定（${detail}）`,
+      true,
+    );
+  }
+  return data as T;
+}
+
 export class BackendInterviewProvider {
   async extractProfile(resumeText: string): Promise<ResumeProfile> {
-    const profile = await post<ResumeProfile>("/api/interview/profile", { resumeText });
-    if (!profile || !Array.isArray(profile.projects) || !Array.isArray(profile.skills)) {
-      throw new ChamberError("E_LLM_BAD_JSON", "简历画像格式不完整", true);
-    }
-    return profile;
+    const profile = await post<unknown>("/api/interview/profile", { resumeText });
+    return against(resumeProfileSchema, profile, "简历画像");
   }
 
   async matchJD(
     profile: ResumeProfile,
     jdText: string,
   ): Promise<{ requirements: JDRequirement[] }> {
-    const data = await post<{ requirements: JDRequirement[] }>("/api/interview/jd", {
+    const data = await post<{ requirements: unknown }>("/api/interview/jd", {
       profile,
       jdText,
     });
-    if (!data || !Array.isArray(data.requirements)) {
-      throw new ChamberError("E_LLM_BAD_JSON", "JD 匹配结果格式不完整", true);
-    }
-    return data;
+    return {
+      requirements: against(
+        z.array(jdRequirementSchema),
+        data?.requirements,
+        "JD 匹配结果",
+      ),
+    };
   }
 
   async startInterview(input: {
@@ -113,9 +143,15 @@ export class BackendInterviewProvider {
       interviewers: InterviewerPersona[];
       firstTurn: QuestionTurn;
     }>("/api/interview/start", input);
-    if (!data?.sessionId || !data.firstTurn || !Array.isArray(data.interviewers)) {
-      throw new ChamberError("E_LLM_BAD_JSON", "面试会话创建结果不完整", true);
-    }
+    against(
+      z.object({
+        sessionId: z.string().min(1),
+        interviewers: z.array(interviewerPersonaSchema).min(1),
+        firstTurn: questionTurnSchema,
+      }),
+      data,
+      "面试会话",
+    );
     return data;
   }
 
@@ -133,13 +169,20 @@ export class BackendInterviewProvider {
       nextTurn?: QuestionTurn;
       interviewers: InterviewerPersona[];
     }>("/api/interview/answer", input);
-    if (!data?.evaluation || !Array.isArray(data.interviewers)) {
-      throw new ChamberError("E_LLM_BAD_JSON", "面试评估结果不完整", true);
-    }
+    against(
+      z.object({
+        evaluation: answerEvaluationSchema,
+        nextTurn: questionTurnSchema.optional(),
+        interviewers: z.array(interviewerPersonaSchema).min(1),
+      }),
+      data,
+      "回合评估",
+    );
     return data;
   }
 
-  finishSession(sessionId: string): Promise<ReportData> {
-    return post<ReportData>("/api/interview/finish", { sessionId });
+  async finishSession(sessionId: string): Promise<ReportData> {
+    const data = await post<ReportData>("/api/interview/finish", { sessionId });
+    return against(reportDataSchema, data, "复盘报告");
   }
 }

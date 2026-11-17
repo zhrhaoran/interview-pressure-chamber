@@ -62,7 +62,7 @@ export function StatusBar({
                       : "text-faint"
                 }`}
               >
-                {i + 0}. {s.name}
+                {i + 1}. {s.name}
               </span>
             ))
           )}

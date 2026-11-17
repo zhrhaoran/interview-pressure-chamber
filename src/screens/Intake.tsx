@@ -181,7 +181,10 @@ function Briefing({ chamber }: { chamber: Chamber }) {
       <div className="mt-2.5 grid gap-1.5">
         {TYPES.map((type) => {
           const on = chamber.types.includes(type);
-          const persona = DEMO_SESSION.interviewers.find((p) => p.type === type);
+          // 剧本人设只属于演示模式；实战的面试官画像由 M4 返回，这里不替服务器报名字
+          const persona = live
+            ? undefined
+            : DEMO_SESSION.interviewers.find((p) => p.type === type);
           return (
             <button
               key={type}

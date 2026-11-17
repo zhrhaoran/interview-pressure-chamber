@@ -131,8 +131,8 @@ function LastVerdict({
       <span className="text-[12px] text-dim">{DIMENSION_LABEL[evaluation.dimension]}</span>
       <ScoreDial score={evaluation.score} />
       <span className="flex flex-wrap gap-1.5">
-        {evaluation.tags.map((t) => (
-          <Tag key={t}>{t}</Tag>
+        {evaluation.tags.map((t, i) => (
+          <Tag key={`${t}-${i}`}>{t}</Tag>
         ))}
       </span>
       {evaluation.patienceDelta !== 0 ? (
@@ -173,7 +173,8 @@ function QuestionPanel({
         </button>
       </div>
       <div className="mt-2.5">
-        <Typewriter text={turn.question} onDone={onSpoken} />
+        {/* 朗读由轮次切换触发，落字动画结束时不再重播一遍 */}
+        <Typewriter text={turn.question} />
       </div>
       {turn.resumeRef || turn.jdRef ? (
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-rule pt-2.5">
@@ -233,8 +234,8 @@ function ReplayRow({ turn, chamber }: { turn: QuestionTurn; chamber: Chamber }) 
           {ev ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="chamber-label mr-1">{DIMENSION_LABEL[ev.dimension]}</span>
-              {ev.tags.map((t) => (
-                <Tag key={t}>{t}</Tag>
+              {ev.tags.map((t, i) => (
+                <Tag key={`${t}-${i}`}>{t}</Tag>
               ))}
               {ev.followUpQuestion ? (
                 <span className="text-[12px] leading-5 text-faint">
@@ -337,7 +338,15 @@ function Composer({
     }
   }, [chamber]);
 
-  useEffect(() => () => window.clearInterval(timer.current), []);
+  // 轮次切换或离开舱内页时，麦克风要真的放掉，否则系统录音指示灯一直亮着
+  useEffect(
+    () => () => {
+      window.clearInterval(timer.current);
+      mic.current?.stop().catch(() => undefined);
+      mic.current = null;
+    },
+    [],
+  );
 
   const send = () => {
     if (!text.trim() || busy) return;

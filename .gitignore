@@ -17,3 +17,7 @@ dist-ssr/
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 本地调试脚手架（桩后端、从 origin/voice-asr 取出的后端副本），不入库
+.tmp/
+

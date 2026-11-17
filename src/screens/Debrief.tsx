@@ -44,6 +44,9 @@ export function Debrief({ chamber }: { chamber: Chamber }) {
   };
 
   const index = report.offerIndex;
+  const lowestPatience = chamber.interviewers.length
+    ? Math.min(...chamber.interviewers.map((p) => p.patience))
+    : null;
   const band = index >= 70 ? "text-ok" : index >= 45 ? "text-warn" : "text-danger";
   const segments = 50;
   const lit = Math.round((index / 100) * segments);
@@ -67,8 +70,8 @@ export function Debrief({ chamber }: { chamber: Chamber }) {
             ))}
           </div>
           <p className="mt-2 text-[12px] leading-5 text-faint">
-            {report.turns.length} 轮问答 · {PRESSURE_LABEL[chamber.pressure]} ·
-            耐心值最低 {Math.min(...chamber.interviewers.map((p) => p.patience))}
+            {report.turns.length} 轮问答 · {PRESSURE_LABEL[chamber.pressure]}
+            {lowestPatience !== null ? ` · 耐心值最低 ${lowestPatience}` : ""}
           </p>
         </div>
 
@@ -197,8 +200,8 @@ export function Debrief({ chamber }: { chamber: Chamber }) {
                     >
                       {turn.evaluation.score}/5
                     </Tag>
-                    {turn.evaluation.tags.map((t) => (
-                      <Tag key={t}>{t}</Tag>
+                    {turn.evaluation.tags.map((t, i) => (
+                      <Tag key={`${t}-${i}`}>{t}</Tag>
                     ))}
                   </div>
                 ) : null}

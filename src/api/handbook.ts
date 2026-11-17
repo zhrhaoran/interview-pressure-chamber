@@ -32,8 +32,9 @@ export function buildHandbookMarkdown(report: ReportData): string {
   lines.push("", "## 赛前补强清单", "");
   report.checklist.forEach((item, i) => lines.push(`${i + 1}. ${item}`));
 
-  // 答案骨架按 turnId 挂到对应那一轮，与报告模块的 .docx 排法保持一致
-  const skeleton = new Map(report.handbookItems.map((item) => [item.turnId, item]));
+  // 答案骨架按 turnId 挂到对应那一轮，与报告模块的 .docx 排法保持一致。
+  // M7 把 handbookItems 标成可选，实战后端不一定带回来。
+  const skeleton = new Map((report.handbookItems ?? []).map((item) => [item.turnId, item]));
 
   lines.push("", "## 逐轮回放", "");
   report.turns.forEach((turn, i) => {

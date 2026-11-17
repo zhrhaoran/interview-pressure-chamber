@@ -29,7 +29,10 @@ export function NoticeBar({
           <span className="text-dim"> · {notice.message}</span>
         </p>
         <div className="flex shrink-0 items-center gap-2">
-          <Button onClick={onAction}>{ACTION_LABEL[notice.action]}</Button>
+          {/* 接口文档第 5 节：retryable=false 时重试不会改变结果，别给一个骗人的按钮 */}
+          {notice.action !== "retry" || notice.retryable ? (
+            <Button onClick={onAction}>{ACTION_LABEL[notice.action]}</Button>
+          ) : null}
           <button
             type="button"
             onClick={onDismiss}
