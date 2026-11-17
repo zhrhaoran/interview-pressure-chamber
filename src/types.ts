@@ -73,6 +73,12 @@ export interface AnswerEvaluation {
   patienceDelta: number;
 }
 
+export interface HandbookItem {
+  turnId: string;
+  idealAnswerOutline: string;
+  repairAdvice?: string;
+}
+
 export interface ReportData {
   offerIndex: number;
   radar: Record<Dimension, number>;
@@ -81,6 +87,7 @@ export interface ReportData {
   jdMatches: JDRequirement[];
   checklist: string[];
   verdict: string;
+  handbookItems?: HandbookItem[];
 }
 
 export interface ShareCardData {

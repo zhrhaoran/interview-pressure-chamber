@@ -11,6 +11,7 @@ import {
   type RiskyClaim,
 } from "../../src/types";
 import { RadarChart } from "./RadarChart";
+import { interviewerLabel } from "../interviewer-label";
 import "./report.css";
 
 export interface ReportViewProps {
@@ -26,6 +27,7 @@ type ReplayFilter =
   | { kind: "all" }
   | { kind: "dimension"; dimension: Dimension }
   | { kind: "jd"; id: string }
+  | { kind: "interviewer"; id: string }
   | { kind: "turn"; id: string }
   | { kind: "weak" };
 
@@ -386,9 +388,64 @@ export function ReportView({ report, pressure }: ReportViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const offerDisplay = useCountUp(report.offerIndex);
   const indexedTurns = report.turns.map((turn, questionIndex) => ({ turn, questionIndex }));
+  const interviewerGroups = (() => {
+    const grouped = new Map<string, { turn: ReportTurn; questionIndex: number }[]>();
+    indexedTurns.forEach((entry) => {
+      const id = entry.turn.interviewerId?.trim() || "面试官";
+      const list = grouped.get(id) ?? [];
+      list.push(entry);
+      grouped.set(id, list);
+    });
+
+    return [...grouped.entries()]
+      .map(([id, entries]) => {
+        const ordered = [...entries].sort((a, b) => a.questionIndex - b.questionIndex);
+        const evaluated = ordered.filter(({ turn }) => turn.evaluation);
+        const ranked = [...evaluated].sort(
+          (a, b) =>
+            a.turn.evaluation!.score - b.turn.evaluation!.score ||
+            a.turn.evaluation!.patienceDelta - b.turn.evaluation!.patienceDelta ||
+            a.questionIndex - b.questionIndex,
+        );
+        let longestChain = 0;
+        let run = 0;
+        ordered.forEach((entry, index) => {
+          const previous = ordered[index - 1];
+          const continuing =
+            index > 0 &&
+            previous.questionIndex + 1 === entry.questionIndex &&
+            Boolean(previous.turn.evaluation?.shouldFollowUp);
+          run = continuing ? run + 1 : 1;
+          longestChain = Math.max(longestChain, run);
+        });
+        const average = evaluated.length
+          ? evaluated.reduce((sum, { turn }) => sum + (turn.evaluation?.score ?? 0), 0) / evaluated.length
+          : null;
+
+        return {
+          id,
+          name: interviewerLabel(id),
+          turnCount: ordered.length,
+          average,
+          followUps: evaluated.filter(({ turn }) => turn.evaluation!.shouldFollowUp).length,
+          longestChain,
+          worst: ranked[0],
+          lowest: ranked[0]?.turn.evaluation?.score ?? null,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.followUps - a.followUps ||
+          (a.average ?? 0) - (b.average ?? 0) ||
+          b.turnCount - a.turnCount,
+      );
+  })();
   const visibleTurns = indexedTurns.filter(({ turn }) => {
     if (replayFilter.kind === "dimension") return turn.evaluation?.dimension === replayFilter.dimension;
     if (replayFilter.kind === "jd") return turn.jdRef?.trim() === replayFilter.id;
+    if (replayFilter.kind === "interviewer") {
+      return (turn.interviewerId?.trim() || "面试官") === replayFilter.id;
+    }
     if (replayFilter.kind === "turn") return turn.id === replayFilter.id;
     if (replayFilter.kind === "weak") return isPracticeTurn(turn);
     return true;
@@ -411,6 +468,7 @@ export function ReportView({ report, pressure }: ReportViewProps) {
     (a, b) => b.followUps - a.followUps,
   )[0];
   const hasFollowUpInsight = followUpHotspot.followUps > 0;
+  const topInterviewer = interviewerGroups.find((group) => group.followUps > 0);
   const lowestTurn = [...evaluatedTurns].sort(
     (a, b) => a.turn.evaluation!.score - b.turn.evaluation!.score || a.questionIndex - b.questionIndex,
   )[0];
@@ -571,22 +629,26 @@ export function ReportView({ report, pressure }: ReportViewProps) {
       ? `正在看「${DIMENSION_LABEL[replayFilter.dimension]}」相关问答 · ${visibleTurns.length} 轮`
       : replayFilter.kind === "jd"
         ? `正在看 ${replayFilter.id} 相关问答 · ${visibleTurns.length} 轮`
-        : replayFilter.kind === "turn"
-          ? "正在看这一题 · 1 轮"
-          : replayFilter.kind === "weak"
-            ? `正在看需要再练的问答 · ${visibleTurns.length} 轮`
-            : `共 ${report.turns.length} 轮 · 点击题目展开原话`;
+        : replayFilter.kind === "interviewer"
+          ? `正在看 ${interviewerLabel(replayFilter.id)} 问的问答 · ${visibleTurns.length} 轮`
+          : replayFilter.kind === "turn"
+            ? "正在看这一题 · 1 轮"
+            : replayFilter.kind === "weak"
+              ? `正在看需要再练的问答 · ${visibleTurns.length} 轮`
+              : `共 ${report.turns.length} 轮 · 点击题目展开原话`;
 
   const replayEmptyText =
     replayFilter.kind === "dimension"
       ? `这场没有以“${DIMENSION_LABEL[replayFilter.dimension]}”评价的问答，可以切换其他维度或查看全部。`
       : replayFilter.kind === "jd"
         ? `这场没有和 ${replayFilter.id} 这条岗位要求对应的问答，回上面的匹配区看其他依据。`
-        : replayFilter.kind === "turn"
-          ? "没有找到这一题的回放。"
-          : replayFilter.kind === "weak"
-            ? "这场没有需要再练的问答。"
-            : "还没有可回放的问答。完成至少一轮面试后，这里会显示问题和回答。";
+        : replayFilter.kind === "interviewer"
+          ? `这场没有 ${interviewerLabel(replayFilter.id)} 问的问答。`
+          : replayFilter.kind === "turn"
+            ? "没有找到这一题的回放。"
+            : replayFilter.kind === "weak"
+              ? "这场没有需要再练的问答。"
+              : "还没有可回放的问答。完成至少一轮面试后，这里会显示问题和回答。";
 
   return (
     <div className="m7-report" data-pressure={pressure} ref={rootRef}>
@@ -595,6 +657,7 @@ export function ReportView({ report, pressure }: ReportViewProps) {
           <a href="#m7-overview">结论</a>
           <a href="#m7-focus">三处危险</a>
           <a href="#m7-next">下一场</a>
+          {report.turns.length ? <a href="#m7-interviewers">面试官</a> : null}
           <button type="button" onClick={() => openDetailsAt("m7-details")}>完整复盘</button>
         </div>
         <span title={PRESSURE_HINT[pressure]}>{PRESSURE_LABEL[pressure]}</span>
@@ -627,8 +690,11 @@ export function ReportView({ report, pressure }: ReportViewProps) {
           </div>
           {hasFollowUpInsight ? (
             <p className="m7-hero__note">
-              有 <strong>{followUpTurns.length} 轮</strong>回答让面试官还想继续问，追问最多的是
-              <strong>「{DIMENSION_LABEL[followUpHotspot.dimension]}」</strong>。下一场先把这几题的答案练顺。
+              有 <strong>{followUpTurns.length} 轮</strong>回答让面试官还想继续问
+              {topInterviewer ? (
+                <>，追问最多的是<strong>{topInterviewer.name}</strong>（{topInterviewer.followUps} 次）</>
+              ) : null}
+              ；问题集中在<strong>「{DIMENSION_LABEL[followUpHotspot.dimension]}」</strong>。下一场先把这几题的答案练顺。
             </p>
           ) : null}
           <div className="m7-hero__actions">
@@ -802,10 +868,108 @@ export function ReportView({ report, pressure }: ReportViewProps) {
         )}
       </section>
 
+      {report.turns.length ? (
+        <section
+          className="m7-section m7-reveal"
+          id="m7-interviewers"
+          aria-labelledby="m7-interviewers-title"
+        >
+          <div className="m7-section-heading">
+            <p className="m7-section-heading__kicker">03</p>
+            <h2 id="m7-interviewers-title">这场谁在问你</h2>
+            <p>按面试官分开看：谁追问得最多，哪一问最卡，下一轮先改哪句。</p>
+          </div>
+          <div className="m7-interviewer-grid">
+            {interviewerGroups.map((group) => {
+              const hardest = group.worst;
+              const evaluation = hardest?.turn.evaluation ?? null;
+              const nextAction = hardest
+                ? pickActionForText(hardest.turn.question, report.checklist, "")
+                : "";
+              const followUpLine = evaluation?.followUpQuestion?.trim() ?? "";
+
+              return (
+                <article key={group.id} className="m7-interviewer-card">
+                  <header className="m7-interviewer-card__head">
+                    <span className="m7-interviewer-card__avatar" aria-hidden="true">
+                      {group.name.slice(0, 1)}
+                    </span>
+                    <div>
+                      <h3>{group.name}</h3>
+                      <p>
+                        {group.turnCount} 轮提问 · 追问 {group.followUps} 次
+                      </p>
+                    </div>
+                    <span className="m7-interviewer-card__chain">
+                      {group.longestChain > 1 ? `连续问了 ${group.longestChain} 轮` : "没有追问"}
+                    </span>
+                  </header>
+
+                  <dl className="m7-interviewer-card__stats">
+                    <div>
+                      <dt>平均分</dt>
+                      <dd>{group.average === null ? "—" : group.average.toFixed(1)}</dd>
+                    </div>
+                    <div>
+                      <dt>最低一问</dt>
+                      <dd>{group.lowest === null ? "—" : group.lowest}</dd>
+                    </div>
+                    <div>
+                      <dt>追问</dt>
+                      <dd>{group.followUps}</dd>
+                    </div>
+                  </dl>
+
+                  {hardest && evaluation ? (
+                    <>
+                      <blockquote className="m7-interviewer-card__quote">
+                        <span>
+                          最卡的一问 · {DIMENSION_LABEL[evaluation.dimension]} {evaluation.score} 分
+                        </span>
+                        {hardest.turn.question}
+                      </blockquote>
+                      {evaluation.tags.length ? (
+                        <p className="m7-interviewer-card__tags">
+                          {evaluation.tags.map((tag) => (
+                            <span key={tag}>{tag}</span>
+                          ))}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="m7-interviewer-card__quote">这场没有留下评分，暂时看不出他卡在哪。</p>
+                  )}
+
+                  {nextAction ? (
+                    <p className="m7-interviewer-card__next">
+                      <strong>下一轮先改：</strong>
+                      {nextAction}
+                    </p>
+                  ) : null}
+                  {followUpLine ? (
+                    <p className="m7-interviewer-card__next">
+                      <strong>他还会追问：</strong>
+                      {followUpLine}
+                    </p>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => openReplay({ kind: "interviewer", id: group.id })}
+                  >
+                    只看他问的 {group.turnCount} 轮 →
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       <section className="m7-section m7-reveal" id="m7-details" aria-labelledby="m7-details-title">
         <div className="m7-details-head">
           <div>
-            <p className="m7-section-heading__kicker">03</p>
+            <p className="m7-section-heading__kicker">04</p>
             <h2 id="m7-details-title">完整复盘</h2>
             <p>能力图、简历风险、岗位匹配、逐题原话都在这里。前面没看完的，从这里补。</p>
           </div>
@@ -977,7 +1141,7 @@ export function ReportView({ report, pressure }: ReportViewProps) {
                     <span className="m7-turn-list__number">Q{String(questionIndex + 1).padStart(2, "0")}</span>
                     <div>
                       <span className="m7-turn-list__meta">
-                        {turn.interviewerId}
+                        {interviewerLabel(turn.interviewerId)}
                         {turn.evaluation ? ` · ${DIMENSION_LABEL[turn.evaluation.dimension]}` : ""}
                         {flag ? (
                           <span className={`m7-turn-flag m7-turn-flag--${flag.tone}`}>{flag.label}</span>
