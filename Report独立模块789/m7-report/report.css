@@ -854,6 +854,167 @@
   filter: brightness(1.04);
 }
 
+/* 面试官 */
+
+.m7-interviewer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.m7-interviewer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 26px;
+  border: 1px solid var(--m7-rule);
+  border-radius: 20px;
+  background: var(--m7-paper);
+  box-shadow: 0 10px 30px rgba(43, 55, 49, 0.035);
+}
+
+.m7-interviewer-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.m7-interviewer-card__avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  color: var(--m7-signal-ink);
+  background: var(--m7-signal-soft);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.m7-interviewer-card__head h3 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.m7-interviewer-card__head p {
+  margin-top: 2px !important;
+  color: var(--m7-faint);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.m7-interviewer-card__chain {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--m7-signal-ink);
+  background: var(--m7-signal-wash);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.m7-interviewer-card__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--m7-rule);
+  border-bottom: 1px solid var(--m7-rule);
+}
+
+.m7-interviewer-card__stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.m7-interviewer-card__stats dt {
+  color: var(--m7-faint);
+  font-size: 11.5px;
+}
+
+.m7-interviewer-card__stats dd {
+  margin: 0;
+  color: var(--m7-ink);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.m7-interviewer-card__quote {
+  margin: 0;
+  padding: 14px 16px;
+  border-left: 2px solid var(--m7-signal-line);
+  border-radius: 0 12px 12px 0;
+  color: var(--m7-ink);
+  background: var(--m7-paper-soft);
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.m7-interviewer-card__quote span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--m7-signal-ink);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.m7-interviewer-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 !important;
+}
+
+.m7-interviewer-card__tags span {
+  padding: 3px 8px;
+  border: 1px solid var(--m7-signal-edge-soft);
+  border-radius: 999px;
+  color: var(--m7-signal-ink);
+  background: var(--m7-signal-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.m7-interviewer-card__next {
+  margin: 0 !important;
+  color: var(--m7-dim);
+  font-size: 13px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.m7-interviewer-card__next strong {
+  color: var(--m7-ink);
+  font-weight: 650;
+}
+
+.m7-interviewer-card > button {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 9px 16px;
+  border: 1px solid var(--m7-signal-edge);
+  border-radius: 999px;
+  color: var(--m7-signal-ink);
+  background: var(--m7-signal-soft);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.m7-interviewer-card > button:hover {
+  filter: brightness(1.04);
+}
+
 /* 完整复盘 */
 
 .m7-details-head {
@@ -1774,6 +1935,22 @@
 
   .m7-next-actions button {
     flex: 1 1 150px;
+  }
+
+  .m7-interviewer-card {
+    padding: 20px;
+  }
+
+  .m7-interviewer-card__head {
+    flex-wrap: wrap;
+  }
+
+  .m7-interviewer-card__chain {
+    margin-left: 52px;
+  }
+
+  .m7-interviewer-card__stats dd {
+    font-size: 18px;
   }
 
   .m7-details-head {

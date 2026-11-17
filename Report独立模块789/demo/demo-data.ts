@@ -60,10 +60,26 @@ export const DEMO_REPORT: ReportData = {
     "删掉不能展开的“熟悉微服务治理”，或补一个亲手操作过的限流、熔断或链路追踪案例。",
     "用 60 秒重新练项目介绍：先讲业务问题，再讲本人动作，最后讲可核验结果。",
   ],
+  handbookItems: [
+    {
+      turnId: "demo-q1",
+      idealAnswerOutline:
+        "先说口径：10 万是活动期间的累计访问，不是同时在线或峰值 QPS；再讲自己负责的部分：前端活动页和报名流程；最后给可核验的过程：压测时间、并发数、P95 和统计方式。",
+      repairAdvice:
+        "把简历里的“支撑 10 万用户”改成“参与活动页开发，活动期累计访问约 10 万”，不要让它听起来像后端并发能力。",
+    },
+    {
+      turnId: "demo-q2",
+      idealAnswerOutline:
+        "按背景、动作、结果讲：同一测试环境、200 并发、重复三轮；改动是热点详情加 Redis 和随机过期；结果写清 P95 从 480ms 降到 288ms，并补缓存命中率。",
+      repairAdvice:
+        "补上缓存命中率和数据量，否则 40% 的提升无法排除“缓存把数据库挡掉了”这一解释。",
+    },
+  ],
   turns: [
     {
       id: "demo-q1",
-      interviewerId: "技术面试官",
+      interviewerId: "interviewer-tech",
       question: "你说活动系统支撑了 10 万用户。这里的 10 万具体是什么口径？峰值 QPS 是多少？",
       jdRef: "JD-02",
       resumeRef: "校园活动平台项目 · 第 2 条",
@@ -79,7 +95,7 @@ export const DEMO_REPORT: ReportData = {
     },
     {
       id: "demo-q2",
-      interviewerId: "技术面试官",
+      interviewerId: "interviewer-tech",
       question: "接口响应时间降低 40% 是怎样测出来的？优化前后分别是多少？",
       jdRef: "JD-02",
       resumeRef: "校园活动平台项目 · 第 3 条",
@@ -95,7 +111,7 @@ export const DEMO_REPORT: ReportData = {
     },
     {
       id: "demo-q3",
-      interviewerId: "HR 面试官",
+      interviewerId: "interviewer-hr",
       question: "项目延期时你和后端同学出现过分歧，你当时具体做了什么？",
       answer: "我先把阻塞页面列出来，和后端约定先用 mock 数据并联调字段，再把风险同步给组长。最后核心报名流程按时上线，排行榜延后了一天。",
       evaluation: {
@@ -108,7 +124,7 @@ export const DEMO_REPORT: ReportData = {
     },
     {
       id: "demo-q4",
-      interviewerId: "总监面试官",
+      interviewerId: "interviewer-director",
       question: "如果再做一次，你会优先放弃哪个功能，为什么？",
       jdRef: "JD-04",
       answer: "我会先放弃实时排行榜。它不是报名的核心链路，而且带来了额外的一致性问题。当时我们按功能完整度排优先级，没有先守住最重要的报名成功率。",
@@ -146,7 +162,7 @@ export const LONG_TEXT_REPORT: ReportData = {
   turns: [
     {
       id: "demo-long-question",
-      interviewerId: "技术面试官",
+      interviewerId: "interviewer-tech",
       question: "请完整说明你在一个复杂项目中从需求澄清、技术选型、任务拆解、联调上线到复盘优化的全过程，并重点解释当多个方案都能解决问题时，你依据哪些可量化指标做取舍，而不是只罗列你使用过哪些框架和工具？",
       answer: "我会先确认业务目标和约束，再把方案差异转换成可以验证的指标，例如开发成本、上线时间、P95 延迟、错误率和后续维护成本。当时有两个方案都能满足需求，我选了改造成本更高但延迟更低的那个，因为大促期间峰值流量会把旧方案的延迟放大到不可接受。上线后 P95 延迟从 480 毫秒降到 210 毫秒，错误率保持在 0.3% 以下，后续维护也没有增加额外人力。",
       evaluation: {
