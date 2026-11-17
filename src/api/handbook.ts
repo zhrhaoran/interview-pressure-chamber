@@ -32,6 +32,9 @@ export function buildHandbookMarkdown(report: ReportData): string {
   lines.push("", "## 赛前补强清单", "");
   report.checklist.forEach((item, i) => lines.push(`${i + 1}. ${item}`));
 
+  // 答案骨架按 turnId 挂到对应那一轮，与报告模块的 .docx 排法保持一致
+  const skeleton = new Map(report.handbookItems.map((item) => [item.turnId, item]));
+
   lines.push("", "## 逐轮回放", "");
   report.turns.forEach((turn, i) => {
     lines.push(`### 第 ${i + 1} 轮`, "");
@@ -42,6 +45,11 @@ export function buildHandbookMarkdown(report: ReportData): string {
         `评估：${DIMENSION_LABEL[turn.evaluation.dimension]} ${turn.evaluation.score}/5 · ${turn.evaluation.tags.join("、")}`,
         "",
       );
+    }
+    const item = skeleton.get(turn.id);
+    if (item) {
+      lines.push(`理想答案骨架：${item.idealAnswerOutline}`, "");
+      if (item.repairAdvice) lines.push(`修补建议：${item.repairAdvice}`, "");
     }
   });
 
