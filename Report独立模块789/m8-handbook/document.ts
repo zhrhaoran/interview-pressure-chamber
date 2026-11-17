@@ -476,12 +476,12 @@ function quickPageXml(report: ReportData) {
           }),
           { after: 100 },
         ),
-    heading2("五项能力：先看有问答的"),
+    heading2("五项能力：按本场轮次汇总"),
     paragraph(
-      run("有单独问答的排在前面，分数从低到高；没单独问到的放在最后。", {
-        color: COLOR.dim,
-        size: 19,
-      }),
+      run(
+        "有单独问答的排在前面，分数从低到高；没单独问到的放在最后。分数按本场实际问到的轮次汇总，同一项被追问越多，那一串回答占比越大。",
+        { color: COLOR.dim, size: 19 },
+      ),
       { after: 80 },
     ),
     table(
@@ -539,7 +539,12 @@ function claimsSectionXml(report: ReportData) {
           rows,
           [1200, 3600, 2100, 2500],
         )
-      : paragraph(run("这场没有需要处理的简历风险表述。", { color: COLOR.faint, size: 20 })),
+      : paragraph(
+          run("这场没有可核对的简历风险表述；这不等于简历没有问题。", {
+            color: COLOR.faint,
+            size: 20,
+          }),
+        ),
   ].join("");
 }
 
@@ -586,6 +591,9 @@ function jdSectionXml(report: ReportData) {
 }
 
 function checklistSectionXml(report: ReportData) {
+  const evaluated = report.turns.filter((turn) => turn.evaluation);
+  const hasOnlyStrongTurns =
+    evaluated.length > 0 && evaluated.every((turn) => turn.evaluation!.score > 3);
   const items = report.checklist.map((item, index) => {
     const priority = index === 0;
     return paragraph(
@@ -608,6 +616,15 @@ function checklistSectionXml(report: ReportData) {
       run("从第一条开始做，做完一条再看下一条。", { color: COLOR.dim, size: 20 }),
       { after: 120 },
     ),
+    hasOnlyStrongTurns && report.checklist.length
+      ? paragraph(
+          run("本场没有低于 4 分的题，以下清单是通用检查项，不代表本场表现差。", {
+            color: COLOR.dim,
+            size: 19,
+          }),
+          { after: 100 },
+        )
+      : "",
     report.checklist.length
       ? items.join("")
       : paragraph(run("这场还没有生成具体动作。", { color: COLOR.faint, size: 20 })),
