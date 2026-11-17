@@ -3,7 +3,7 @@ import type { Chamber } from "../useChamber";
 import type { AnswerEvaluation, QuestionTurn } from "../types";
 import { DIMENSION_LABEL } from "../types";
 import { scriptedAnswerFor } from "../useChamber";
-import { createAudioRecorder, transcribeAudio, ttsSpeak, type AudioRecorder } from "../api/voice";
+import { mergeVoiceTranscript, MicRecorder, transcribeAudio, ttsSpeak } from "../api/voice";
 import { isChamberError } from "../api/errors";
 import { PatienceGauge } from "../components/PatienceGauge";
 import { Typewriter } from "../components/Typewriter";
@@ -293,7 +293,7 @@ function Composer({
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState("");
-  const mic = useRef<AudioRecorder | null>(null);
+  const mic = useRef<MicRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -307,7 +307,11 @@ function Composer({
     try {
       const blob = await recorder.stop();
       const { text: spoken } = await transcribeAudio(blob, chamber.asrKey());
-      setText((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+      setText((prev) =>
+        prev.trim() && prev.trim() === prefilled.trim()
+          ? spoken
+          : mergeVoiceTranscript(prev, spoken),
+      );
       setVoiceError("");
     } catch (err) {
       if (isChamberError(err)) {
@@ -317,14 +321,12 @@ function Composer({
         setVoiceError("录音没成功，改用打字回答。");
       }
     }
-  }, [chamber]);
+  }, [chamber, prefilled]);
 
   const startRecording = useCallback(async () => {
     setVoiceError("");
     try {
-      const recorder = createAudioRecorder();
-      await recorder.start();
-      mic.current = recorder;
+      mic.current = await MicRecorder.start();
       setRecording(true);
       timer.current = window.setInterval(
         () => setSeconds((s) => s + 1),
