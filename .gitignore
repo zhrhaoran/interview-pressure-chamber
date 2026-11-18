@@ -4,12 +4,16 @@
 # Python
 .venv/
 __pycache__/
+.pytest_cache/
 
 # Node
 node_modules/
 dist/
 dist-engine/
 dist-ssr/
+server/.venv/
+server/models/
+server/.env
 *.tsbuildinfo
 .env
 .env.local
