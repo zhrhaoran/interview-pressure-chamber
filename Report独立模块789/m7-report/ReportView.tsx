@@ -451,6 +451,8 @@ export function ReportView({ report, pressure }: ReportViewProps) {
     return true;
   });
   const evaluatedTurns = indexedTurns.filter(({ turn }) => turn.evaluation);
+  const hasOnlyStrongTurns =
+    evaluatedTurns.length > 0 && evaluatedTurns.every(({ turn }) => turn.evaluation!.score > 3);
   const followUpTurns = evaluatedTurns.filter(({ turn }) => turn.evaluation!.shouldFollowUp);
   const practiceTurnCount = indexedTurns.filter(({ turn }) => isPracticeTurn(turn)).length;
   const dimensionStats = DIMENSIONS.reduce(
@@ -807,6 +809,11 @@ export function ReportView({ report, pressure }: ReportViewProps) {
         />
         {report.checklist.length ? (
           <>
+            {hasOnlyStrongTurns ? (
+              <p className="m7-danger-note">
+                这场没有低于 4 分的题。下面是通用检查项，不是针对你的弱项；时间紧可以先跳过。
+              </p>
+            ) : null}
             <ol className="m7-steps m7-steps--top3">
               {report.checklist.slice(0, 3).map((item, index) => {
                 const source = actionSources[index];
@@ -823,7 +830,9 @@ export function ReportView({ report, pressure }: ReportViewProps) {
                         >
                           {source.label} →
                         </button>
-                      ) : null}
+                      ) : (
+                        <span className="m7-steps__note">通用建议，本场没有单独对应的一题</span>
+                      )}
                     </div>
                   </li>
                 );
@@ -848,7 +857,9 @@ export function ReportView({ report, pressure }: ReportViewProps) {
                             >
                               {source.label} →
                             </button>
-                          ) : null}
+                          ) : (
+                            <span className="m7-steps__note">通用建议，本场没有单独对应的一题</span>
+                          )}
                         </div>
                       </li>
                     );
@@ -1037,6 +1048,11 @@ export function ReportView({ report, pressure }: ReportViewProps) {
             "点一项，看相关问答；分数不是凭空来的。"
           )}
         </p>
+        {report.turns.length ? (
+          <p className="m7-capability-hint m7-capability-hint--method">
+            分数按本场实际问到的轮次汇总；同一项被追问越多，那一串回答占比越大。
+          </p>
+        ) : null}
       <div className="m7-evidence-grid">
           <article className="m7-evidence-panel">
             <div className="m7-panel-title">
@@ -1055,7 +1071,7 @@ export function ReportView({ report, pressure }: ReportViewProps) {
                 ))}
               </ul>
             ) : (
-              <EmptyState>这场没有需要处理的简历表述。</EmptyState>
+              <EmptyState>这场没有可核对的简历风险表述；这不等于简历没有问题。</EmptyState>
             )}
           </article>
 
