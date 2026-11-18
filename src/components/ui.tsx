@@ -25,7 +25,7 @@ export function Button({
 }: ButtonProps) {
   const skin =
     variant === "primary"
-      ? "bg-signal text-hull border-signal hover:bg-[#ffb43a] font-bold"
+      ? "bg-signal text-hull border-signal hover:bg-signal-strong font-bold"
       : variant === "danger"
         ? "bg-transparent text-danger border-danger/50 hover:bg-danger/10"
         : "bg-raised text-ink border-rule hover:border-rule-bright";

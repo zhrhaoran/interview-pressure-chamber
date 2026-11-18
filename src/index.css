@@ -1,23 +1,27 @@
 @import "tailwindcss";
 
 @theme {
-  /* 舱体色：冷钢黑，不是暖黑，避免和常见的米色/纯黑 AI 底色撞脸 */
-  --color-hull: #0a0e13;
-  --color-panel: #10171f;
-  --color-raised: #16202a;
-  --color-rule: #1f2c39;
-  --color-rule-bright: #33475a;
+  /* 浅色舱体：冷浅灰页面 + 纯白面板，报告模块的米白卡片落在上面就是「桌上的一张纸」 */
+  --color-hull: #eef1f5;
+  --color-panel: #ffffff;
+  --color-raised: #e4e9ef;
+  --color-rule: #d7dde4;
+  --color-rule-bright: #b7c1cc;
 
-  --color-ink: #e6edf3;
-  --color-dim: #9fb0c0;
-  --color-faint: #5e7183;
+  --color-ink: #0f1620;
+  --color-dim: #3f4d5c;
+  --color-faint: #5d6a77;
 
-  /* 琥珀是唯一的品牌色，只代表「进行中 / 需要注意」 */
-  --color-signal: #f5a524;
+  /* 琥珀是唯一的品牌色，只代表「进行中 / 需要注意」；浅底下压深到能同时当文字和填充 */
+  --color-signal: #8f5204;
+  --color-signal-strong: #7a4602;
   /* 红绿橙只承载评估语义，不做装饰 */
-  --color-ok: #4fa97f;
-  --color-warn: #e0803c;
-  --color-danger: #d6455d;
+  --color-ok: #0f6d44;
+  --color-warn: #a94709;
+  --color-danger: #b3261e;
+
+  /* 浅底下 LED 靠顶部内高光表现立体，外发光的糊法只在深色成立 */
+  --color-gloss: rgba(255, 255, 255, 0.32);
 
   --font-sans: "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
@@ -47,8 +51,8 @@
     inset: 0;
     pointer-events: none;
     background-image:
-      linear-gradient(to right, color-mix(in srgb, var(--color-rule) 42%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in srgb, var(--color-rule) 42%, transparent) 1px, transparent 1px);
+      linear-gradient(to right, color-mix(in srgb, var(--color-rule) 78%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-rule) 78%, transparent) 1px, transparent 1px);
     background-size: 96px 96px;
     mask-image: radial-gradient(120% 80% at 50% 0%, #000 20%, transparent 78%);
     z-index: 0;
@@ -105,6 +109,7 @@
     background: var(--color-panel);
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-chamber);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-ink) 6%, transparent);
   }
 
   .chamber-label {
@@ -131,7 +136,7 @@
   }
 
   .chamber-field::placeholder {
-    color: color-mix(in srgb, var(--color-faint) 82%, transparent);
+    color: var(--color-faint);
   }
 
   /* 角标：舱体面板的四颗铆钉，只在主面板上出现 */

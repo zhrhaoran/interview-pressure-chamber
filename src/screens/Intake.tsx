@@ -29,7 +29,11 @@ export function Intake({ chamber }: { chamber: Chamber }) {
         <div className="space-y-5">
           <DocSlot
             title="简历投放口"
-            hint="解析全部发生在这台浏览器里，文件不上传。"
+            hint={
+              chamber.mode === "demo"
+                ? "演示模式：解析和出题都只在这台浏览器里，不发任何请求。"
+                : "文件在浏览器里解析；实战模式会把解析出的文本发给面试后端。"
+            }
             placeholder="把简历正文粘进来，或者拖一份文件进来……"
             text={chamber.resumeText}
             onText={chamber.setResumeText}

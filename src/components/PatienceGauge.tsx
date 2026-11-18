@@ -4,10 +4,12 @@ import { INTERVIEW_TYPE_LABEL } from "../types";
 
 const SEGMENTS = 26;
 
+const GLOSS = "shadow-[inset_0_1px_0_var(--color-gloss)]";
+
 function tone(patience: number) {
-  if (patience > 55) return { on: "bg-signal", glow: "shadow-[0_0_6px_-1px_var(--color-signal)]" };
-  if (patience > 25) return { on: "bg-warn", glow: "" };
-  return { on: "bg-danger", glow: "shadow-[0_0_7px_-1px_var(--color-danger)]" };
+  if (patience > 55) return { on: "bg-signal", glow: GLOSS };
+  if (patience > 25) return { on: "bg-warn", glow: GLOSS };
+  return { on: "bg-danger", glow: GLOSS };
 }
 
 /**
