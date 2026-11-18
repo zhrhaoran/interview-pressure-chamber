@@ -770,6 +770,13 @@
   text-decoration: underline;
 }
 
+.m7-steps__note {
+  display: inline-block;
+  margin-top: 5px;
+  color: var(--m7-faint);
+  font-size: 12.5px;
+}
+
 .m7-more-actions {
   margin-top: 12px;
   overflow: hidden;
@@ -1315,6 +1322,12 @@
   color: var(--m7-faint);
   font-size: 12.5px;
   text-align: right;
+}
+
+.m7-capability-hint--method {
+  margin-top: 4px !important;
+  font-size: 12px;
+  text-align: left;
 }
 
 /* 证据 */
