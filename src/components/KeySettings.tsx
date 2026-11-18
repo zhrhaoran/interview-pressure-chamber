@@ -100,7 +100,7 @@ function KeyField({
           {shown ? "隐藏" : "显示"}
         </button>
       </div>
-      <p className="mt-1 text-[12px] leading-5 text-faint">{hint}</p>
+      <p className="mt-1 text-[12px] leading-5 text-dim">{hint}</p>
     </div>
   );
 }

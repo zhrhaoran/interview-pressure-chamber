@@ -45,13 +45,13 @@ export function PatienceGauge({ person }: { person: InterviewerPersona }) {
         <div className="flex items-baseline gap-1.5">
           {delta !== null ? (
             <span
-              className={`chamber-readout text-[12px] ${delta < 0 ? "text-danger" : "text-ok"}`}
+              className={`chamber-readout text-[12px] ${delta < 0 ? "text-danger-ink" : "text-ok-ink"}`}
             >
               {delta > 0 ? `+${delta}` : delta}
             </span>
           ) : null}
           <span
-            className={`chamber-readout text-[15px] ${spent ? "text-danger blink" : "text-dim"}`}
+            className={`chamber-readout text-[15px] ${spent ? "text-danger-ink blink" : "text-dim"}`}
           >
             {person.patience}
           </span>
@@ -77,7 +77,7 @@ export function PatienceGauge({ person }: { person: InterviewerPersona }) {
         ))}
       </div>
 
-      <p className="mt-1.5 text-[12px] leading-5 text-faint">{person.focus}</p>
+      <p className="mt-1.5 text-[12px] leading-5 text-dim">{person.focus}</p>
     </div>
   );
 }

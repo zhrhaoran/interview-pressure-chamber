@@ -16,16 +16,20 @@ const LEVELS = Object.keys(PRESSURE_LABEL) as PressureLevel[];
 
 export function Intake({ chamber }: { chamber: Chamber }) {
   return (
-    <div className="mx-auto max-w-[1220px] px-4 pb-28 pt-8 sm:px-6">
-      <h1 className="max-w-[30ch] text-[27px] leading-[1.35] font-bold tracking-tight sm:text-[32px]">
-        把简历和目标 JD 投进舱里
-      </h1>
-      <p className="mt-2 max-w-[52ch] text-[14px] leading-7 text-dim">
-        三位面试官各拿一条线索往下问，每答一句，他们的耐心值往下掉。
-        撑不住之前，先在这里撑一遍。
-      </p>
+    <div className="mx-auto max-w-[1220px] px-4 pb-28 pt-6 sm:px-6">
+      <section className="chamber-hero px-5 py-8 sm:px-8 sm:py-10">
+        <span aria-hidden className="chamber-hero__flow" />
+        <p className="chamber-label text-signal-bright">压力测试舱 · 三位 Agent 面试官</p>
+        <h1 className="mt-3 max-w-[26ch] text-[26px] leading-[1.42] font-bold tracking-tight sm:text-[31px]">
+          把简历和目标 JD 投进舱里
+        </h1>
+        <p className="mt-4 max-w-[52ch] border-l-2 border-signal/70 pl-3.5 text-[14px] leading-7 text-hero-dim">
+          三位面试官各拿一条线索往下问，每答一句，他们的耐心值往下掉。
+          撑不住之前，先在这里撑一遍。
+        </p>
+      </section>
 
-      <div className="mt-8 grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <DocSlot
             title="简历投放口"
@@ -105,7 +109,7 @@ function DocSlot({
     <section className="chamber-panel riveted p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-[15px] font-bold">{title}</h2>
-        <p className="text-[12px] text-faint">{hint}</p>
+        <p className="text-[12px] text-dim">{hint}</p>
       </div>
 
       <div
@@ -120,13 +124,13 @@ function DocSlot({
           void take(e.dataTransfer.files?.[0]);
         }}
         className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-chamber border border-dashed px-3 py-2.5 transition-colors ${
-          dragging ? "border-signal bg-signal/8" : "border-rule"
+          dragging ? "border-signal-ink bg-signal-soft" : "border-rule"
         }`}
       >
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="text-[13px] font-bold text-signal underline decoration-signal/40 underline-offset-4 hover:decoration-signal"
+          className="text-[13px] font-bold text-signal-ink underline decoration-signal-edge underline-offset-4 hover:decoration-signal-ink"
         >
           选择文件
         </button>
@@ -143,7 +147,7 @@ function DocSlot({
           }}
         />
         {parsed ? (
-          <span className="ml-auto font-mono text-[11px] text-ok">
+          <span className="ml-auto font-mono text-[11px] text-ok-ink">
             已解析 {parsed.pages} 页 / {parsed.chars} 字 · {parsed.name}
           </span>
         ) : (
@@ -162,7 +166,7 @@ function DocSlot({
       </div>
 
       {slotError ? (
-        <p className="mt-2 text-[12px] leading-5 text-danger">{slotError}</p>
+        <p className="mt-2 text-[12px] leading-5 text-danger-ink">{slotError}</p>
       ) : null}
 
       <textarea
@@ -196,7 +200,7 @@ function Briefing({ chamber }: { chamber: Chamber }) {
               onClick={() => chamber.toggleType(type)}
               aria-pressed={on}
               className={`flex items-start gap-2.5 rounded-chamber border px-3 py-2 text-left transition-colors ${
-                on ? "border-signal/55 bg-signal/8" : "border-rule hover:border-rule-bright"
+                on ? "border-signal-edge bg-signal-soft" : "border-rule hover:border-rule-bright"
               }`}
             >
               <span
@@ -209,7 +213,7 @@ function Briefing({ chamber }: { chamber: Chamber }) {
                   {persona ? ` · ${persona.name}` : ""}
                 </span>
                 {persona ? (
-                  <span className="block text-[12px] leading-5 text-faint">{persona.focus}</span>
+                  <span className="block text-[12px] leading-5 text-dim">{persona.focus}</span>
                 ) : null}
               </span>
             </button>
@@ -217,7 +221,7 @@ function Briefing({ chamber }: { chamber: Chamber }) {
         })}
       </div>
       {live ? (
-        <p className="mt-2 text-[12px] leading-5 text-faint">
+        <p className="mt-2 text-[12px] leading-5 text-dim">
           实战模式下，这三位面试官由服务器上的独立 Agent 扮演，各自按人设出题、追问和评分。
         </p>
       ) : null}
@@ -234,8 +238,8 @@ function Briefing({ chamber }: { chamber: Chamber }) {
               className={`flex-1 px-2 py-2 text-[12px] font-bold transition-colors ${
                 chamber.pressure === level
                   ? level === "hell"
-                    ? "bg-danger/18 text-danger"
-                    : "bg-signal/14 text-signal"
+                    ? "bg-danger-soft text-danger-ink"
+                    : "bg-signal-soft text-signal-ink"
                   : "text-faint hover:bg-raised hover:text-dim"
               }`}
             >
@@ -243,11 +247,11 @@ function Briefing({ chamber }: { chamber: Chamber }) {
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[12px] leading-5 text-faint">{PRESSURE_HINT[chamber.pressure]}</p>
+        <p className="mt-2 text-[12px] leading-5 text-dim">{PRESSURE_HINT[chamber.pressure]}</p>
       </div>
 
       <div className="mt-6 border-t border-rule pt-3">
-        <p className="text-[12px] leading-5 text-faint">
+        <p className="text-[12px] leading-5 text-dim">
           {live
             ? "实战模式由服务器统一接入千问，简历分析、JD 匹配和面试问答都不需要在浏览器里填写模型密钥。"
             : "演示模式不需要任何密钥，简历和 JD 的内容都不影响剧本走向。"}
@@ -260,7 +264,7 @@ function Briefing({ chamber }: { chamber: Chamber }) {
 function Hatch({ chamber }: { chamber: Chamber }) {
   const ready = chamber.resumeText.trim().length > 0 && chamber.jdText.trim().length > 0;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-hull/95 backdrop-blur">
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-panel/90 shadow-[0_-6px_18px_color-mix(in_srgb,var(--color-ink)_5%,transparent)] backdrop-blur-md">
       <div className="mx-auto flex max-w-[1220px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 sm:px-6">
         <Button
           variant="primary"
@@ -269,7 +273,7 @@ function Hatch({ chamber }: { chamber: Chamber }) {
         >
           {chamber.busy ? chamber.busy : "关舱门，开始压力测试"}
         </Button>
-        <p className="text-[12px] leading-5 text-faint">
+        <p className="text-[12px] leading-5 text-dim">
           {ready
             ? "接下来抽取简历画像、逐条比对 JD、由三位 Agent 出题，可能需要十几秒。"
             : "简历和目标 JD 都齐了才能关舱门。"}

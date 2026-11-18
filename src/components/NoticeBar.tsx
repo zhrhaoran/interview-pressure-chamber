@@ -20,10 +20,10 @@ export function NoticeBar({
   return (
     <div
       role="alert"
-      className="border-b border-danger/40 bg-danger/10"
+      className="border-b border-danger-edge bg-danger-soft"
     >
       <div className="mx-auto flex max-w-[1220px] flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:px-6">
-        <span className="chamber-label shrink-0 text-danger">{notice.code}</span>
+        <span className="chamber-label shrink-0 text-danger-ink">{notice.code}</span>
         <p className="min-w-0 flex-1 text-[13px] leading-6">
           <strong className="font-bold">{notice.headline}</strong>
           <span className="text-dim"> · {notice.message}</span>

@@ -25,9 +25,9 @@ export function Button({
 }: ButtonProps) {
   const skin =
     variant === "primary"
-      ? "bg-signal text-hull border-signal hover:bg-signal-strong font-bold"
+      ? "bg-signal-ink text-panel border-signal-ink hover:bg-signal-strong font-bold"
       : variant === "danger"
-        ? "bg-transparent text-danger border-danger/50 hover:bg-danger/10"
+        ? "bg-transparent text-danger-ink border-danger-edge hover:bg-danger-soft"
         : "bg-raised text-ink border-rule hover:border-rule-bright";
   return (
     <button
@@ -35,7 +35,7 @@ export function Button({
       title={title}
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-chamber border px-4 py-2 text-sm transition-colors ${skin} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-rule ${
+      className={`inline-flex items-center justify-center gap-2 rounded-pill border px-4 py-2 text-sm transition-colors ${skin} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-rule ${
         full ? "w-full" : ""
       }`}
     >
@@ -45,10 +45,10 @@ export function Button({
 }
 
 const TAG_TONE = {
-  ok: "border-ok/45 text-ok",
-  warn: "border-warn/45 text-warn",
-  danger: "border-danger/45 text-danger",
-  neutral: "border-rule-bright text-dim",
+  ok: "border-ok-edge bg-ok-soft text-ok-ink",
+  warn: "border-warn-edge bg-warn-soft text-warn-ink",
+  danger: "border-danger-edge bg-danger-soft text-danger-ink",
+  neutral: "border-rule bg-raised text-dim",
 } as const;
 
 export function Tag({
@@ -60,7 +60,7 @@ export function Tag({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-chamber border px-1.5 py-px font-mono text-[11px] leading-5 ${TAG_TONE[tone]}`}
+      className={`inline-flex items-center rounded-pill border px-1.5 py-px font-mono text-[11px] leading-5 ${TAG_TONE[tone]}`}
     >
       {children}
     </span>
@@ -68,7 +68,7 @@ export function Tag({
 }
 
 export function ScoreDial({ score }: { score: number }) {
-  const tone = score >= 4 ? "text-ok" : score >= 3 ? "text-signal" : "text-danger";
+  const tone = score >= 4 ? "text-ok-ink" : score >= 3 ? "text-signal-ink" : "text-danger-ink";
   return (
     <span className={`chamber-readout text-[22px] ${tone}`} aria-label={`得分 ${score} 分，满分 5 分`}>
       {score}

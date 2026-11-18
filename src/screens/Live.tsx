@@ -62,7 +62,7 @@ export function Live({ chamber }: { chamber: Chamber }) {
               问答回放
             </SectionTitle>
             {turns.length === 0 ? (
-              <p className="mt-3 text-[13px] leading-6 text-faint">
+              <p className="mt-3 text-[13px] leading-6 text-dim">
                 还没有记录。回答一次，这里就会攒下你被追问的全过程。
               </p>
             ) : (
@@ -98,13 +98,13 @@ export function Live({ chamber }: { chamber: Chamber }) {
               <PatienceGauge key={person.id} person={person} />
             ))}
           </div>
-          <p className="border-t border-rule pt-3 text-[12px] leading-5 text-faint">
+          <p className="border-t border-rule pt-3 text-[12px] leading-5 text-dim">
             耐心掉到 0 的那一位，会提前收掉对你的追问。
             {interviewers.length > 0 ? (
               <>
                 {" "}
                 现在最低的是
-                <span className="text-warn">
+                <span className="text-warn-ink">
                   {interviewers.reduce((a, b) => (b.patience < a.patience ? b : a)).name}
                 </span>
                 。
@@ -138,7 +138,7 @@ function LastVerdict({
       {evaluation.patienceDelta !== 0 ? (
         <span
           className={`chamber-readout ml-auto text-[13px] ${
-            evaluation.patienceDelta < 0 ? "text-danger" : "text-ok"
+            evaluation.patienceDelta < 0 ? "text-danger-ink" : "text-ok-ink"
           }`}
         >
           耐心 {evaluation.patienceDelta > 0 ? "+" : ""}
@@ -162,7 +162,7 @@ function QuestionPanel({
     <section className="chamber-panel riveted border-l-2 border-l-signal p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <p className="chamber-label">
-          <span className="text-signal">{speakerName}</span> 正在问你
+          <span className="text-signal-ink">{speakerName}</span> 正在问你
         </p>
         <button
           type="button"
@@ -179,13 +179,13 @@ function QuestionPanel({
       {turn.resumeRef || turn.jdRef ? (
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-rule pt-2.5">
           {turn.resumeRef ? (
-            <p className="text-[12px] leading-5 text-faint">
+            <p className="text-[12px] leading-5 text-dim">
               <span className="chamber-label mr-1.5">出处</span>
               {turn.resumeRef}
             </p>
           ) : null}
           {turn.jdRef ? (
-            <p className="text-[12px] leading-5 text-faint">
+            <p className="text-[12px] leading-5 text-dim">
               <span className="chamber-label mr-1.5">对标</span>
               JD {turn.jdRef}
             </p>
@@ -238,7 +238,7 @@ function ReplayRow({ turn, chamber }: { turn: QuestionTurn; chamber: Chamber }) 
                 <Tag key={`${t}-${i}`}>{t}</Tag>
               ))}
               {ev.followUpQuestion ? (
-                <span className="text-[12px] leading-5 text-faint">
+                <span className="text-[12px] leading-5 text-dim">
                   下一句压过来：{ev.followUpQuestion}
                 </span>
               ) : null}
@@ -261,7 +261,7 @@ function Curtain({
 }) {
   return (
     <section className="chamber-panel riveted border-l-2 border-l-signal p-5">
-      <p className="chamber-label text-signal">{exhausted ? "题单问完" : "舱门打开"}</p>
+      <p className="chamber-label text-signal-ink">{exhausted ? "题单问完" : "舱门打开"}</p>
       <h2 className="mt-2 text-[19px] font-bold leading-snug tracking-tight">
         这一场到这里就结束了。
       </h2>
@@ -406,7 +406,7 @@ function Composer({
             aria-live="polite"
             className={`inline-flex select-none items-center gap-2 rounded-chamber border px-3.5 py-2 text-[13px] font-bold transition-colors ${
               recording
-                ? "border-danger bg-danger/15 text-danger"
+                ? "border-danger bg-danger text-panel"
                 : "border-rule bg-raised text-dim hover:border-rule-bright"
             }`}
           >
@@ -430,7 +430,7 @@ function Composer({
       </div>
 
       {voiceError ? (
-        <p className="mt-2 text-[12px] leading-5 text-warn">{voiceError}</p>
+        <p className="mt-2 text-[12px] leading-5 text-warn-ink">{voiceError}</p>
       ) : null}
     </section>
   );
