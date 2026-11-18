@@ -76,6 +76,11 @@ export class InterviewEngine {
     await this.speaker.speak(text);
   }
 
+  /** 只停播报，不动会话状态；reset 会连演示剧本一起清掉，不能当停止键用。 */
+  ttsStop(): void {
+    this.speaker.cancel();
+  }
+
   async transcribeAudio(blob: Blob): Promise<TranscriptionResult> {
     if (this.mode === "demo") {
       return this.demo.transcribeAudio!(blob);

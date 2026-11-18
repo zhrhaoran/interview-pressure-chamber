@@ -30,6 +30,8 @@ export function StatusBar({
   onVoiceChat: (open: boolean) => void;
 }) {
   const index = STAGES.findIndex((s) => s.id === stage);
+  // 实战模式念题由服务器合成，浏览器没有 SpeechSynthesis 也能出声。
+  const speakAvailable = mode === "live" || speechSynthesisAvailable();
 
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-hull/92 backdrop-blur-sm">
@@ -108,10 +110,10 @@ export function StatusBar({
               <button
                 type="button"
                 onClick={() => onVoice(!voiceOn)}
-                disabled={!speechSynthesisAvailable()}
+                disabled={!speakAvailable}
                 aria-pressed={voiceOn}
                 title={
-                  speechSynthesisAvailable()
+                  speakAvailable
                     ? voiceOn
                       ? "关闭面试官朗读，不影响打字和录音回答"
                       : "开启面试官朗读"
@@ -119,7 +121,7 @@ export function StatusBar({
                 }
                 className="chamber-label rounded-chamber border border-rule px-2.5 py-1 text-faint transition-colors hover:border-rule-bright hover:text-dim disabled:cursor-not-allowed disabled:opacity-40"
               >
-                语音 {voiceOn && speechSynthesisAvailable() ? "开" : "关"}
+                语音 {voiceOn && speakAvailable ? "开" : "关"}
               </button>
 
               <button
