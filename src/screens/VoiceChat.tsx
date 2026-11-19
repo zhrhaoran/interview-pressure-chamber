@@ -194,7 +194,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
         </div>
 
         {healthError ? (
-          <div className="mt-3 rounded-chamber border border-danger/40 bg-danger/10 px-3 py-2 text-[12px] leading-5 text-danger">
+          <div className="mt-3 rounded-chamber border border-danger-edge bg-danger-soft px-3 py-2 text-[12px] leading-5 text-danger-ink">
             {healthError}
             <button
               type="button"
@@ -205,7 +205,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
             </button>
           </div>
         ) : health && !ready ? (
-          <div className="mt-3 rounded-chamber border border-warn/40 bg-warn/10 px-3 py-2 text-[12px] leading-5 text-warn">
+          <div className="mt-3 rounded-chamber border border-warn-edge bg-warn-soft px-3 py-2 text-[12px] leading-5 text-warn-ink">
             {health.asr.detail}；{health.llm.detail}；{health.tts.detail}
           </div>
         ) : null}
@@ -215,7 +215,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
             <div className="grid min-h-[300px] place-items-center rounded-chamber border border-dashed border-rule bg-panel/40 p-8 text-center">
               <div>
                 <p className="text-[15px] font-bold">说一句话，走完整条链路</p>
-                <p className="mt-2 text-[13px] leading-6 text-faint">
+                <p className="mt-2 text-[13px] leading-6 text-dim">
                   SenseVoice 转写你的问题，千问生成回答，Kokoro 把回答读出来。
                 </p>
               </div>
@@ -227,7 +227,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
                 className={`max-w-[78%] rounded-chamber border px-4 py-3 ${
                   message.role === "user"
                     ? "ml-auto border-rule-bright bg-raised"
-                    : "border-signal/30 bg-signal/5"
+                    : "border-signal-edge bg-signal-soft"
                 }`}
               >
                 <p className="chamber-label mb-1 text-faint">
@@ -242,7 +242,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
                     <button
                       type="button"
                       onClick={() => void play(message.audioUrl!)}
-                      className="chamber-label shrink-0 text-signal hover:text-[#ffb43a]"
+                      className="chamber-label shrink-0 text-signal-ink hover:text-signal-strong"
                     >
                       重播
                     </button>
@@ -254,7 +254,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
         </div>
 
         {error ? (
-          <p className="mt-3 rounded-chamber border border-danger/40 bg-danger/10 px-3 py-2 text-[12px] leading-5 text-danger">
+          <p className="mt-3 rounded-chamber border border-danger-edge bg-danger-soft px-3 py-2 text-[12px] leading-5 text-danger-ink">
             {error}
           </p>
         ) : null}
@@ -272,14 +272,14 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
             onPointerCancel={() => step === "recording" && void sendAudio()}
             className={`inline-flex min-w-36 select-none items-center justify-center gap-2 rounded-chamber border px-5 py-3 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               step === "recording"
-                ? "border-danger bg-danger/15 text-danger"
-                : "border-signal bg-signal text-hull"
+                ? "border-danger bg-danger text-panel"
+                : "border-signal-ink bg-signal-ink text-panel"
             }`}
           >
             <span
               aria-hidden
               className={`h-2 w-2 rounded-full ${
-                step === "recording" ? "bg-danger blink" : "bg-hull"
+                step === "recording" ? "bg-danger blink" : "bg-panel"
               }`}
             />
             {step === "recording" ? `松开发送 · ${seconds}s` : STEP_LABEL[step]}
@@ -306,7 +306,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
 
       <aside className="space-y-4">
         <section className="chamber-panel p-4">
-          <p className="chamber-label text-signal">当前链路</p>
+          <p className="chamber-label text-signal-ink">当前链路</p>
           <ol className="mt-3 space-y-3 text-[12px] leading-5 text-dim">
             <li>
               <span className="text-ink">01 语音 → 文本</span>
@@ -327,7 +327,7 @@ export function VoiceChat({ onBack }: { onBack: () => void }) {
         </section>
 
         <section className="chamber-panel p-4">
-          <p className="chamber-label text-signal">服务状态</p>
+          <p className="chamber-label text-signal-ink">服务状态</p>
           <div className="mt-3 grid grid-cols-[1fr_auto] gap-2 text-[12px]">
             {(
               [

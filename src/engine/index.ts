@@ -38,6 +38,10 @@ export function ttsSpeak(text: string): Promise<void> {
   return engine.ttsSpeak(text);
 }
 
+export function ttsStop(): void {
+  engine.ttsStop();
+}
+
 export function transcribeAudio(blob: Blob) {
   return engine.transcribeAudio(blob);
 }

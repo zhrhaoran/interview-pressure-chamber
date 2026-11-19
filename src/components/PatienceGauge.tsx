@@ -4,10 +4,12 @@ import { INTERVIEW_TYPE_LABEL } from "../types";
 
 const SEGMENTS = 26;
 
+const GLOSS = "shadow-[inset_0_1px_0_var(--color-gloss)]";
+
 function tone(patience: number) {
-  if (patience > 55) return { on: "bg-signal", glow: "shadow-[0_0_6px_-1px_var(--color-signal)]" };
-  if (patience > 25) return { on: "bg-warn", glow: "" };
-  return { on: "bg-danger", glow: "shadow-[0_0_7px_-1px_var(--color-danger)]" };
+  if (patience > 55) return { on: "bg-signal", glow: GLOSS };
+  if (patience > 25) return { on: "bg-warn", glow: GLOSS };
+  return { on: "bg-danger", glow: GLOSS };
 }
 
 /**
@@ -43,13 +45,13 @@ export function PatienceGauge({ person }: { person: InterviewerPersona }) {
         <div className="flex items-baseline gap-1.5">
           {delta !== null ? (
             <span
-              className={`chamber-readout text-[12px] ${delta < 0 ? "text-danger" : "text-ok"}`}
+              className={`chamber-readout text-[12px] ${delta < 0 ? "text-danger-ink" : "text-ok-ink"}`}
             >
               {delta > 0 ? `+${delta}` : delta}
             </span>
           ) : null}
           <span
-            className={`chamber-readout text-[15px] ${spent ? "text-danger blink" : "text-dim"}`}
+            className={`chamber-readout text-[15px] ${spent ? "text-danger-ink blink" : "text-dim"}`}
           >
             {person.patience}
           </span>
@@ -75,7 +77,7 @@ export function PatienceGauge({ person }: { person: InterviewerPersona }) {
         ))}
       </div>
 
-      <p className="mt-1.5 text-[12px] leading-5 text-faint">{person.focus}</p>
+      <p className="mt-1.5 text-[12px] leading-5 text-dim">{person.focus}</p>
     </div>
   );
 }

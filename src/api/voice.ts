@@ -1,16 +1,18 @@
 import { ChamberError, toChamberError } from "./errors";
-import { currentMode } from "./engine";
-import { isVoiceInputEnabled as engineIsVoiceInputEnabled } from "../engine/index";
 import { ParaformerAsrProvider } from "../engine/providers/asr/paraformer";
-import { speechToText } from "./voiceChat";
+import { VoiceHealthTracker } from "../engine/providers/asr/types";
+import { BrowserSpeechSynthesizer } from "../engine/voice/tts";
+import { speechToText, textToSpeech } from "./voiceChat";
 
 /**
- * UI 用它决定「按住说话」要不要出现，这条判定还没归到语音模块。
- * 演示模式沿用引擎的语音健康度；实战模式的录音直接打到语音后端，
- * 真正该看的是 getVoiceHealth()，等 feature/voice-asr 定下判法再换。
+ * M6 降级约定：语音识别连续失败 2 次就收起「按住说话」，退化成纯文字，不阻塞流程。
+ * 两种模式的录音都只经过这一层，所以健康度也记在这里；
+ * 换模式、换会话都不重置它——一次演示里识别不行就是不行。
  */
+const voiceHealth = new VoiceHealthTracker();
+
 export function isVoiceInputEnabled(): boolean {
-  return currentMode() === "demo" ? engineIsVoiceInputEnabled() : true;
+  return voiceHealth.voiceEnabled;
 }
 
 export function mergeVoiceTranscript(current: string, spoken: string): string {
@@ -26,42 +28,74 @@ export function speechSynthesisAvailable(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-let chosenVoice: SpeechSynthesisVoice | null = null;
+/**
+ * 实战模式的念题走服务器上的 Kokoro（/api/speech/tts），演示模式强制零网络，
+ * 只用浏览器合成。后端合成失败一次就认定它不在，整场改回浏览器，不逐轮重试。
+ */
+let preferBackendTts = false;
+let backendTtsDown = false;
+let current: { audio: HTMLAudioElement; url: string } | null = null;
 
-function pickVoice(): SpeechSynthesisVoice | null {
-  if (chosenVoice) return chosenVoice;
-  const voices = window.speechSynthesis?.getVoices() ?? [];
-  chosenVoice =
-    voices.find((v) => /zh[-_]CN/i.test(v.lang) && /xiao|yun|ting|mei/i.test(v.name)) ??
-    voices.find((v) => /^zh/i.test(v.lang)) ??
-    null;
-  return chosenVoice;
+export function setBackendTtsPreferred(on: boolean): void {
+  preferBackendTts = on;
+  if (on) backendTtsDown = false;
 }
 
-if (typeof window !== "undefined" && speechSynthesisAvailable()) {
-  window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-    chosenVoice = null;
+const browserSpeaker = new BrowserSpeechSynthesizer();
+
+function playWav(blob: Blob): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    current = { audio, url };
+    // 这两条失败只在本函数内部消化，随后改回浏览器合成，不投给 NoticeBar，
+    // 所以不占用第 5 节的错误码；E_TTS_FAIL 要不要进契约另说。
+    audio.onended = () => {
+      if (current?.audio === audio) current = null;
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    audio.onerror = () => {
+      if (current?.audio === audio) current = null;
+      URL.revokeObjectURL(url);
+      reject(new Error("后端语音播放失败"));
+    };
+    audio.play().catch(() => {
+      if (current?.audio === audio) current = null;
+      URL.revokeObjectURL(url);
+      reject(new Error("浏览器拦住了自动播放"));
+    });
   });
 }
 
-export function ttsSpeak(text: string): Promise<void> {
-  if (!speechSynthesisAvailable()) return Promise.resolve();
-  window.speechSynthesis.cancel();
-  return new Promise((resolve) => {
-    const utter = new SpeechSynthesisUtterance(text);
-    const voice = pickVoice();
-    if (voice) utter.voice = voice;
-    utter.lang = voice?.lang ?? "zh-CN";
-    utter.rate = 1.06;
-    utter.onend = () => resolve();
-    utter.onerror = () => resolve();
-    window.speechSynthesis.speak(utter);
-  });
-}
+/** 注进引擎的 EngineOptions.speaker，UI 侧不再自己维护一份 speechSynthesis 实现。 */
+export const engineSpeaker = {
+  async speak(text: string): Promise<void> {
+    if (!text.trim()) return;
+    engineSpeaker.cancel();
+    if (preferBackendTts && !backendTtsDown) {
+      try {
+        await playWav(await textToSpeech(text));
+        return;
+      } catch {
+        backendTtsDown = true;
+      }
+    }
+    await browserSpeaker.speak(text);
+  },
 
-export function ttsStop(): void {
-  if (speechSynthesisAvailable()) window.speechSynthesis.cancel();
-}
+  cancel(): void {
+    // 被打断的那次播放不会触发 onended，objectURL 只能在这里回收。
+    if (current) {
+      current.audio.pause();
+      URL.revokeObjectURL(current.url);
+      current = null;
+    }
+    browserSpeaker.cancel();
+  },
+};
+
+export { ttsSpeak, ttsStop } from "../engine/index";
 
 export class MicRecorder {
   private chunks: BlobPart[] = [];
@@ -106,8 +140,8 @@ export class MicRecorder {
 }
 
 /**
- * 所有录音都优先进入本地语音后端。只有后端不可用且调用方提供了
- * 百炼 ASR Key 时，才回退到旧的浏览器直连 Paraformer 链路。
+ * 录音优先走本地语音后端；后端不可用且调用方给了百炼 Key 时，
+ * 才回退到浏览器直连 Paraformer 的旧链路。
  */
 export async function transcribeAudio(
   blob: Blob,
@@ -117,15 +151,21 @@ export async function transcribeAudio(
     throw new ChamberError("E_ASR_FAIL", "这段录音太短了，没听清", true);
   }
   try {
-    return { text: await speechToText(blob) };
+    const text = await speechToText(blob);
+    voiceHealth.recordSuccess();
+    return { text };
   } catch (backendError) {
     if (apiKey.trim()) {
       try {
-        return await new ParaformerAsrProvider({ apiKey }).transcribeAudio(blob);
+        const result = await new ParaformerAsrProvider({ apiKey }).transcribeAudio(blob);
+        voiceHealth.recordSuccess();
+        return result;
       } catch (error) {
+        voiceHealth.recordFailure();
         throw toChamberError(error, "E_ASR_FAIL");
       }
     }
+    voiceHealth.recordFailure();
     throw toChamberError(backendError, "E_ASR_FAIL");
   }
 }

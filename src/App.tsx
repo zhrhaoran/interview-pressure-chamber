@@ -33,7 +33,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh" data-pressure={chamber.pressure}>
       <StatusBar
         stage={chamber.stage}
         mode={chamber.mode}
