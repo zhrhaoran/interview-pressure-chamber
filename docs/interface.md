@@ -223,7 +223,7 @@ interface ShareCardData {
 - **输入**：`ReportData`
 - **输出**：下载流（.docx）
 - **内容**：由 `ReportData` 直接渲染——`riskyClaims` 注水清单 + `jdMatches` 逐条匹配度 + `checklist` 赛前补强清单 + `turns` 逐轮回放
-- **过渡实现**：报告模块合入前，UI 先用同一份 `ReportData` 导出 Markdown，保证「带走一份东西」这条路径不断
+- **过渡实现**：已删除。UI 那份 Markdown 导出在报告模块的 `.docx` 合入后没有保留价值，`src/api/handbook.ts` 一并移除，复盘页的手册按钮直接调 `exportHandbook(report)`。
 - **答案骨架口径**：M7 在 `checklist` 中给出可执行的补强步骤与答案结构，不新增跨模块字段，报告模块不需要再调用 LLM
 
 ### M9 · renderShareCard —— 分享卡渲染
@@ -240,10 +240,10 @@ interface ShareCardData {
   | `dateISO` | UI 在生成分享卡那一刻取当前时间 |
 
   即链路为 `M7 → UI 组装 ShareCardData → M9`。`pressureLevel` 特意**没有**加进 `ReportData`（第 2 节字段不变），所以引擎和报告模块都不需要为它改一行。
-- **实现约定**：UI 侧暴露 `registerShareCardRenderer(fn)`，报告模块合入后在应用入口挂载 canvas 绘制实现即可，UI 不需要再改。
-- **过渡实现**：UI 已提供一版 `drawShareCard`，占位用——1080×1440，只画 `ShareCardData` 的四个字段，不引任何外部图片（画布因此不会被污染），落笔前 `await document.fonts.ready`。报告模块接手时把注册那一行换掉即可。
+- **实现约定**：画布实现归**报告**（`Report独立模块789/m9-share-card`），UI 直接调用 `buildShareCardData(report, pressure, now)` 与 `renderShareCard(data)`。V0.2 约定的 `registerShareCardRenderer(fn)` 挂载点已随 UI 的过渡版一起删除——报告模块合入后不需要再挂，UI 也不再维护第二份画布。
+- **过渡实现**：已删除。UI 那份 `drawShareCard` 只画四个字段、没有压力配色和雷达展开动效，报告模块的静图与 APNG 版取代了它。
 - **错误**：`E_RENDER_FAIL`（见第 5 节，取不到 `Blob` 时抛；不可重试的浏览器环境问题也走这一码，UI 提示里带上「可以直接截图」）
-- **待确认（评审）**：归属。表上写的是报告模块，但画布上排的只是 `ReportData` 已有的四个字段，UI 侧已经能出图。谁做都行，评审时定一个，别两头维护。
+- **归属已定（原评审待确认项）**：报告模块。定稿依据是模块负责人的实现优先，避免两头各留一份画布、晒出去的图和报告对不上。
 
 ---
 
@@ -279,7 +279,14 @@ interface ShareCardData {
 
 ### 4.3 TTS
 
-- 浏览器原生 `SpeechSynthesis`：无 baseURL、无鉴权、无网络请求；UI 提供「关闭语音」开关即可
+念题有两条实现，按模式分流，UI 侧只认 `src/api/voice.ts` 注入给引擎门面的那一个 `speaker`：
+
+- **演示模式**：浏览器原生 `SpeechSynthesis`，无 baseURL、无鉴权、**无网络请求**——这是「零密钥零网络可复现」的一部分，不允许改成走服务器。
+- **实战模式**：`POST /api/speech/tts`（`{ text }` → `audio/wav`），服务器本地跑 sherpa-onnx + Kokoro v1.1-zh，音色与语速由 `TTS_SID` / `TTS_SPEED` 配置。
+- **降级**：后端合成失败一次（模型未加载、端口不通、自动播放被拦）就认定本场不可用，整场改回浏览器合成，不逐轮重试；这条降级在 UI 适配层内部消化，不弹 NoticeBar。
+- UI 提供「关闭语音」开关；实战模式下即使这台浏览器没有 `SpeechSynthesis` 也不置灰。
+
+> 待确认：本节 V0.1 只写了浏览器一条路，是后端合入后补的。引擎（M6）与报告请确认口径——尤其「后端 TTS 失败要不要报给用户」和下面第 5 节那两个码。
 
 ### 4.4 CORS 与跨域（已由后端解决）
 
@@ -309,6 +316,8 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 | `E_SESSION_EXPIRED` | 后端内存会话不存在、已结束，或提交了不属于当前轮的 `turnId` | 否 | 回到首页重新开始 |
 | `E_SESSION_NOT_READY` | 会话尚不满足操作条件（空回答或未选择面试类型） | 否 | 按提示补齐当前步骤 |
 
+> **待确认**：后端 `server/app/speech.py` 已经在抛 `E_TTS_FAIL`（400/502）和 `E_VOICE_MODEL_UNAVAILABLE`（503），这两个码不在上表里，UI 的 `ErrorCode` 联合类型也没有，落到默认分支会被显示成「模型响应超时」。本表属于第 5 节契约，加行要走 PR，所以先记在这里，不由 UI 单方面补。当前 UI 的处理是：念题失败内部降级（见 4.3），不投给 NoticeBar，因此暂时不需要新码；一旦要把「后端语音模型没加载」告诉用户，就得先定这两个码。
+
 ---
 
 ## 6. 密钥与安全约定（V0.3 收口）
@@ -336,12 +345,16 @@ interface ApiError { code: ErrorCode; message: string; retryable: boolean }
 
 ## 8. 评审确认
 
-**评审时需拍板的 2 项**：
+**评审时需拍板的 4 项**：
 
 | # | 位置 | 要定什么 | 归属 |
 |---|---|---|---|
 | 1 | M8 | 「理想答案骨架」的字段来源，或砍掉该项 | 报告 |
-| 2 | M9 | 分享卡画布实现归 UI 还是报告（UI 已有过渡版在跑） | 双方 |
+| 2 | M6 | 语音识别两套实现并存：`src/api/voice.ts` 的 `MicRecorder` + `transcribeAudio` + 自己的 `VoiceHealthTracker` 是**当前唯一跑得通的**；引擎门面里同名的 `createAudioRecorder` / `transcribeAudio` 因为没人注入 `asrProvider`，实战模式直接抛「尚未配置语音识别服务」。UI 那份要不要删、引擎那份什么时候接管，得定一个 | 引擎 |
+| 3 | 4.3 / 5 | 后端 TTS 的 `E_TTS_FAIL`、`E_VOICE_MODEL_UNAVAILABLE` 要不要进第 5 节的错误码表；进去就意味着念题失败要让用户看见，而不是内部降级 | 引擎 + UI |
+| 4 | 2 / M5 | 舱内可见状态：后端留着 `follow_up_depth`、题目 `queue`、是否 `_fallback_question` 兜底，三个都不在第 2 节，UI 因此显示不了「第几层追问 / 后面排着谁 / 这题是模板兜底的」 | 引擎 |
+
+第 2 节 M9 那条「分享卡画布归 UI 还是报告」已经定了：归报告，UI 的过渡版连同 `registerShareCardRenderer` 挂载点一起删掉，理由见 M9 一节。
 
 其余原先标「待确认」的六项——`pressure` 的作用域、整场终止条件、ASR 密钥入口、录音生命周期归属、M5/M7 的 `apiKey`、M9 的错误码——已按第 3、5、6 节写定的口径直接定稿，都不动第 2 节的数据结构。UI 侧代码已按这套实现，如果评审时要翻案，改动都关在 `src/api/` 里，碰不到页面。
 

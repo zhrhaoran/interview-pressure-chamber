@@ -104,7 +104,7 @@ export const reportDataSchema = z.object({
   jdMatches: z.array(jdRequirementSchema),
   checklist: z.array(z.string().min(1)),
   verdict: z.string().min(1),
-  handbookItems: z.array(handbookItemSchema),
+  handbookItems: z.array(handbookItemSchema).optional(),
 });
 
 export const shareCardDataSchema = z.object({
@@ -124,6 +124,7 @@ export const errorCodeSchema = z.enum([
   "E_ASR_FAIL",
   "E_MIC_DENIED",
   "E_PARSE_FAIL",
+  "E_RENDER_FAIL",
   "E_SESSION_EXPIRED",
   "E_SESSION_NOT_READY",
 ]);

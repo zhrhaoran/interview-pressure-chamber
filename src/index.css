@@ -1,28 +1,52 @@
 @import "tailwindcss";
 
 @theme {
-  /* 舱体色：冷钢黑，不是暖黑，避免和常见的米色/纯黑 AI 底色撞脸 */
-  --color-hull: #0a0e13;
-  --color-panel: #10171f;
-  --color-raised: #16202a;
-  --color-rule: #1f2c39;
-  --color-rule-bright: #33475a;
+  /* 纸面体系整组对齐 Report独立模块789/m7-report/report.css 的 --m7-* token，
+     舱内和复盘页用的是同一张纸，不再各画一套 */
+  --color-hull: #efe9de; /* 桌面：比他的纸深一档的暖灰白 */
+  --color-panel: #fffdf9; /* = --m7-paper */
+  --color-raised: #f8f5ee; /* = --m7-paper-soft */
+  --color-rule: #e5e0d5; /* = --m7-rule */
+  --color-rule-bright: #d2c9b8;
 
-  --color-ink: #e6edf3;
-  --color-dim: #9fb0c0;
-  --color-faint: #5e7183;
+  --color-ink: #24312d; /* = --m7-ink */
+  --color-dim: #5f6d66;
+  --color-faint: #8b958f;
+  --color-night: #142129; /* = --m7-night，深底条带上的文字反白用 */
+  --color-hero-top: #17272e; /* = --m7-hero-top，深色主视觉的渐变起点，跟着压力等级走 */
+  --color-hero-ink: #f4f7f5; /* 深底上的正文白 */
+  --color-hero-dim: #9fb0b4; /* 深底上的次级说明 */
 
-  /* 琥珀是唯一的品牌色，只代表「进行中 / 需要注意」 */
-  --color-signal: #f5a524;
-  /* 红绿橙只承载评估语义，不做装饰 */
-  --color-ok: #4fa97f;
-  --color-warn: #e0803c;
-  --color-danger: #d6455d;
+  /* 他的分工：亮档只做指示点和填充，落在纸上的文字一律用 ink 档 */
+  --color-signal: #d97843;
+  --color-signal-ink: #a5522b;
+  --color-signal-strong: #b85f34;
+  --color-signal-bright: #f4a477;
+  --color-signal-soft: #fbeee4;
+  --color-signal-edge: #efd2c0;
+
+  --color-ok: #2f7f63;
+  --color-ok-ink: #237255;
+  --color-ok-soft: #edf8f2;
+  --color-ok-edge: #cce3d9;
+  --color-warn: #ad6a2b;
+  --color-warn-ink: #9d5c25;
+  --color-warn-soft: #fff7ec;
+  --color-warn-edge: #ebdac7;
+  --color-danger: #bd5060;
+  --color-danger-ink: #ae4353;
+  --color-danger-soft: #fff1f3;
+  --color-danger-edge: #edcfd4;
+
+  /* 浅底下 LED 靠顶部内高光表现立体，外发光的糊法只在深色成立 */
+  --color-gloss: rgba(255, 255, 255, 0.42);
 
   --font-sans: "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
 
-  --radius-chamber: 2px;
+  /* 他用 34/28px 大圆角卡片 + 999px 胶囊，舱体取一档：面板 14px，标签和按钮胶囊 */
+  --radius-chamber: 14px;
+  --radius-pill: 999px;
 }
 
 @layer base {
@@ -40,17 +64,16 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* 舱内网格：只在最底层压一层极淡的结构线，不铺满屏幕 */
+  /* 纸面纹理：直接沿用他 .m7-report 的 28px 网格与 3.8% 墨线，整页读起来是一张纸 */
   body::before {
     content: "";
     position: fixed;
     inset: 0;
     pointer-events: none;
     background-image:
-      linear-gradient(to right, color-mix(in srgb, var(--color-rule) 42%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in srgb, var(--color-rule) 42%, transparent) 1px, transparent 1px);
-    background-size: 96px 96px;
-    mask-image: radial-gradient(120% 80% at 50% 0%, #000 20%, transparent 78%);
+      linear-gradient(to right, color-mix(in srgb, var(--color-ink) 3.8%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-ink) 3.8%, transparent) 1px, transparent 1px);
+    background-size: 28px 28px;
     z-index: 0;
   }
 
@@ -60,12 +83,12 @@
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--color-signal) 34%, transparent);
+    background: var(--color-signal-soft);
     color: var(--color-ink);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-signal);
+    outline: 2px solid var(--color-signal-ink);
     outline-offset: 2px;
   }
 
@@ -105,6 +128,9 @@
     background: var(--color-panel);
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-chamber);
+    box-shadow:
+      0 10px 26px color-mix(in srgb, var(--color-ink) 6%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #ffffff 90%, transparent);
   }
 
   .chamber-label {
@@ -131,14 +157,13 @@
   }
 
   .chamber-field::placeholder {
-    color: color-mix(in srgb, var(--color-faint) 82%, transparent);
+    color: var(--color-faint);
   }
 
   /* 角标：舱体面板的四颗铆钉，只在主面板上出现 */
   .riveted {
     position: relative;
   }
-
   .riveted::before,
   .riveted::after {
     content: "";
@@ -155,6 +180,65 @@
 
   .riveted::after {
     right: 5px;
+  }
+
+  /* 深色主视觉，机制照抄 report.css 的 .m7-hero：
+     信号色极光 + hero-top→night 的 135° 渐变 + 斜向扫光，渐变起点跟压力等级走 */
+  .chamber-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 28px;
+    color: var(--color-hero-ink);
+    background:
+      radial-gradient(circle at 86% 8%, color-mix(in srgb, var(--color-signal) 18%, transparent), transparent 38%),
+      linear-gradient(135deg, var(--color-hero-top), var(--color-night));
+  }
+
+  .chamber-hero::before {
+    content: "";
+    position: absolute;
+    right: -200px;
+    bottom: -250px;
+    width: 400px;
+    height: 400px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 54px rgba(255, 255, 255, 0.016),
+      0 0 0 108px rgba(255, 255, 255, 0.01);
+  }
+
+  .chamber-hero::after {
+    content: "";
+    position: absolute;
+    inset: -25% -10%;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 52% 62% at 30% 45%, color-mix(in srgb, var(--color-signal) 16%, transparent), transparent 72%),
+      radial-gradient(ellipse 44% 52% at 78% 60%, color-mix(in srgb, var(--color-signal) 9%, transparent), transparent 74%);
+    animation: chamber-aurora 18s ease-in-out infinite alternate;
+  }
+
+  .chamber-hero__flow {
+    position: absolute;
+    inset: -20%;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 43%,
+      rgba(255, 255, 255, 0.032) 48%,
+      color-mix(in srgb, var(--color-signal) 10%, transparent) 50%,
+      rgba(255, 255, 255, 0.032) 52%,
+      transparent 57%
+    );
+    background-size: 230% 100%;
+    animation: chamber-sheen 13s linear infinite;
+  }
+
+  /* 深底上的内容一律抬到极光层之上 */
+  .chamber-hero > :not(.chamber-hero__flow) {
+    position: relative;
+    z-index: 1;
   }
 }
 
@@ -174,15 +258,59 @@
   }
 }
 
+@keyframes chamber-aurora {
+  from {
+    transform: translate3d(-3%, 2%, 0) scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: translate3d(4%, -2%, 0) scale(1.12);
+    opacity: 0.85;
+  }
+}
+
+@keyframes chamber-sheen {
+  from {
+    background-position: 135% 0;
+  }
+  to {
+    background-position: -135% 0;
+  }
+}
+
 .blink {
   animation: chamber-blink 1.6s steps(1, end) infinite;
 }
 
 .caret::after {
   content: "▌";
-  color: var(--color-signal);
+  color: var(--color-signal-ink);
   animation: chamber-caret 0.9s steps(1, end) infinite;
   margin-left: 1px;
+}
+
+/* 强调色跟着压力等级走，机制和口径都照抄 report.css 的 .m7-report[data-pressure]：
+   实习友好=青绿，校招标准=陶土，地狱模式=玫红。舱内选完压力，复盘页就是同一个色。 */
+@layer base {
+  [data-pressure="intern"] {
+    --color-signal: #168e7f;
+    --color-signal-ink: #0f6f63;
+    --color-signal-strong: #128376;
+    --color-signal-bright: #7fe3d3;
+    --color-signal-soft: #e8f5f1;
+    --color-signal-edge: #cdece6;
+    --color-hero-top: #12302f;
+  }
+
+  [data-pressure="hell"] {
+    --color-signal: #d44862;
+    --color-signal-ink: #a92f45;
+    --color-signal-strong: #c23a53;
+    --color-signal-bright: #ff93a7;
+    --color-signal-soft: #fbedf0;
+    --color-signal-edge: #f3ccd4;
+    --color-hero-top: #2b1a1f;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

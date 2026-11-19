@@ -26,6 +26,7 @@ import {
   startInterview as engineStartInterview,
   submitAnswer as engineSubmitAnswer,
 } from "../engine/index";
+import { engineSpeaker, setBackendTtsPreferred } from "./voice";
 
 export type Mode = "demo" | "live";
 
@@ -63,6 +64,12 @@ const backend = new BackendInterviewProvider();
 
 let mode: Mode = "demo";
 
+/**
+ * 念题实现走引擎门面的注入点（EngineOptions.speaker），实现体在 src/api/voice.ts。
+ * 这里只注册一次，并在切模式时告知后端 Kokoro 是否可用；演示模式永远不走后端。
+ */
+configureEngine({ speaker: engineSpeaker });
+
 export function currentMode(): Mode {
   return mode;
 }
@@ -75,6 +82,7 @@ export function currentMode(): Mode {
 export function getEngine(next: Mode): Engine {
   if (next !== mode) {
     mode = next;
+    setBackendTtsPreferred(next === "live");
     configureEngine({ mode: next });
   }
   return next === "demo" ? demoEngine : liveEngine;

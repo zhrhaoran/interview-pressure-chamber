@@ -21,3 +21,10 @@ server/.env
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# 本地调试脚手架（桩后端、从 origin/voice-asr 取出的后端副本），不入库
+.tmp/
+
+# Qoder Sites 的本地部署状态（内嵌构建产物与 siteId），每台机器各自生成
+*.qoder.site
+

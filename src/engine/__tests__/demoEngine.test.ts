@@ -52,7 +52,7 @@ describe("demo engine", () => {
       "verified",
       "exposed",
     ]);
-    expect(report.handbookItems.length).toBeGreaterThan(0);
+    expect(report.handbookItems?.length ?? 0).toBeGreaterThan(0);
     expect(llmClient.completeJson).not.toHaveBeenCalled();
     expect(asrProvider.transcribeAudio).not.toHaveBeenCalled();
   });

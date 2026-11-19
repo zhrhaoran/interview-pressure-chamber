@@ -61,10 +61,11 @@ export const PRESSURE_LABEL: Record<PressureLevel, string> = {
   hell: "地狱模式",
 };
 
+/** 口径见接口文档 M4：压力等级只改耐心预算，不改题目内容与追问层数。 */
 export const PRESSURE_HINT: Record<PressureLevel, string> = {
-  intern: "不追问，答完就过",
-  standard: "追问两层，会质疑数据",
-  hell: "追到底层原理，直到你说不出东西",
+  intern: "同样的题单，起始耐心更厚、每轮掉得更慢",
+  standard: "校招真实节奏，耐心按原值扣",
+  hell: "起始更薄、每轮掉得更快，更容易被提前收舱",
 };
 
 export const MATCH_LABEL: Record<JDRequirement["match"], string> = {
