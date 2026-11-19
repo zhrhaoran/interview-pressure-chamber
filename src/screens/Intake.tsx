@@ -6,7 +6,7 @@ import {
   PRESSURE_HINT,
   PRESSURE_LABEL,
 } from "../types";
-import { DEMO_SESSION } from "../api/demoSession";
+import { DEMO_SESSION } from "../engine/index";
 import { ACCEPTED_EXTENSIONS, parseResumeFile } from "../api/parse";
 import { SAMPLE_JD, SAMPLE_RESUME } from "../samples";
 import { Button, Label } from "../components/ui";

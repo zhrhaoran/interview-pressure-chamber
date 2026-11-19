@@ -8,12 +8,11 @@ import type {
   ResumeProfile,
   InterviewerPersona,
 } from "./types";
-import { getEngine, type Mode } from "./api/engine";
-import { DEMO_SESSION } from "./api/demoSession";
+import { getEngine, resetChamber, type Mode } from "./api/engine";
+import { DEMO_SESSION } from "./engine/index";
 import { ChamberError, ERROR_PRESENTATION, type ErrorCode } from "./api/errors";
-import { ttsStop } from "./api/voice";
+import { isVoiceInputEnabled, ttsStop } from "./api/voice";
 import { readKey } from "./keys";
-
 
 export type Stage = "intake" | "live" | "debrief";
 
@@ -25,9 +24,9 @@ export interface Notice {
   retryable: boolean;
 }
 
-/** 演示模式下，每一轮的预置回答，用于「自动演示」和录音转写。 */
+/** 演示模式下每一轮的预置回答，供「自动演示」把答案填进输入框。 */
 export function scriptedAnswerFor(turnId: string): string {
-  return DEMO_SESSION.script.find((e) => e.turnId === turnId)?.scriptedAnswer ?? "";
+  return DEMO_SESSION.turns.find((turn) => turn.id === turnId)?.answer ?? "";
 }
 
 export function useChamber() {
@@ -42,8 +41,7 @@ export function useChamber() {
   const [types, setTypes] = useState<InterviewType[]>(["tech", "director", "hr"]);
   const [pressure, setPressure] = useState<PressureLevel>("standard");
   const [voiceOn, setVoiceOn] = useState(true);
-  const [micOn, setMicOn] = useState(true);
-  const asrFails = useRef(0);
+  const [micDenied, setMicDenied] = useState(false);
 
   const [profile, setProfile] = useState<ResumeProfile | null>(null);
   const [requirements, setRequirements] = useState<JDRequirement[]>([]);
@@ -174,9 +172,8 @@ export function useChamber() {
   }, [engine, run, sessionId, turns]);
 
   const restart = useCallback(() => {
-    ttsStop();
-    asrFails.current = 0;
-    setMicOn(true);
+    resetChamber();
+    setMicDenied(false);
     setStage("intake");
     setNotice(null);
     setReport(null);
@@ -197,18 +194,13 @@ export function useChamber() {
   }, []);
 
   /**
-   * M6 降级约定：识别失败累计 2 次才收起语音按钮，退化成纯文字，不阻塞流程；
-   * 权限被拒（E_MIC_DENIED）没有重试意义，直接收。
+   * M6 降级约定：连续识别失败由引擎的语音健康度判定（isVoiceInputEnabled），UI 只读结果；
+   * 权限被拒（E_MIC_DENIED）没有重试意义，直接收起话筒。
    */
   const onVoiceFailure = useCallback(
     (err: unknown) => {
       raise(err);
-      if (err instanceof ChamberError && err.code === "E_MIC_DENIED") {
-        setMicOn(false);
-        return;
-      }
-      asrFails.current += 1;
-      if (asrFails.current >= 2) setMicOn(false);
+      if (err instanceof ChamberError && err.code === "E_MIC_DENIED") setMicDenied(true);
     },
     [raise],
   );
@@ -232,7 +224,7 @@ export function useChamber() {
     setPressure,
     voiceOn,
     setVoiceOn,
-    micOn,
+    micOn: !micDenied && isVoiceInputEnabled(),
     asrKey,
     profile,
     requirements,

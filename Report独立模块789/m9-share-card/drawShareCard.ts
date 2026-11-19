@@ -522,7 +522,7 @@ function drawRadar(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "rgba(232,243,238,0.82)";
-  ctx.fillText("五维指纹", 554, 794);
+  ctx.fillText("本场五维", 554, 794);
 
   for (let ring = 1; ring <= 5; ring += 1) {
     ctx.beginPath();

@@ -1,6 +1,17 @@
 import { ChamberError, toChamberError } from "./errors";
+import { currentMode } from "./engine";
+import { isVoiceInputEnabled as engineIsVoiceInputEnabled } from "../engine/index";
 import { ParaformerAsrProvider } from "../engine/providers/asr/paraformer";
 import { speechToText } from "./voiceChat";
+
+/**
+ * UI 用它决定「按住说话」要不要出现，这条判定还没归到语音模块。
+ * 演示模式沿用引擎的语音健康度；实战模式的录音直接打到语音后端，
+ * 真正该看的是 getVoiceHealth()，等 feature/voice-asr 定下判法再换。
+ */
+export function isVoiceInputEnabled(): boolean {
+  return currentMode() === "demo" ? engineIsVoiceInputEnabled() : true;
+}
 
 export function mergeVoiceTranscript(current: string, spoken: string): string {
   const addition = spoken.trim();

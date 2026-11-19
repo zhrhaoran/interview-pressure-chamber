@@ -1,3 +1,10 @@
+/**
+ * UI 侧的引擎适配层。
+ * 演示模式走 src/engine 的剧本门面（引擎模块的实现，UI 不重做一遍）；
+ * 实战模式按 feature/voice-asr 的接法打到服务器上的多 Agent 后端。
+ * 两边都不在浏览器里持有或传递模型密钥：密钥与提示词都在服务器。
+ * 这一层只做三件事：按模式选实现、把引擎/后端错误翻成界面上的 ChamberError、维护当前模式。
+ */
 import type {
   AnswerEvaluation,
   InterviewType,
@@ -8,12 +15,21 @@ import type {
   ResumeProfile,
   InterviewerPersona,
 } from "../types";
-import { ChamberError, toChamberError } from "./errors";
-import { DEMO_SESSION, createRunState, type DemoRunState } from "./demoSession";
+import { toChamberError } from "./errors";
 import { BackendInterviewProvider } from "./interviewBackend";
+import {
+  configureEngine,
+  extractProfile as engineExtractProfile,
+  finishSession as engineFinishSession,
+  matchJD as engineMatchJD,
+  resetEngine,
+  startInterview as engineStartInterview,
+  submitAnswer as engineSubmitAnswer,
+} from "../engine/index";
 
-/** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应。
- *  实战模式的模型密钥与提示词都在服务器，浏览器不再持有或传递密钥。 */
+export type Mode = "demo" | "live";
+
+/** 接口文档第 3 节的 M2 / M3 / M4 / M5 / M7，逐条对应；V0.3 起入参不含 apiKey。 */
 export interface Engine {
   extractProfile(input: { resumeText: string }): Promise<ResumeProfile>;
   matchJD(input: {
@@ -43,145 +59,33 @@ export interface Engine {
   finishSession(input: { sessionId: string }): Promise<ReportData>;
 }
 
-/** 压力等级的作用域：起始耐心 = 画像值 / PACE，每轮扣血 = 剧本值 × PACE。夹在 0-100。 */
-const PACE: Record<PressureLevel, number> = {
-  intern: 0.4,
-  standard: 1,
-  hell: 1.35,
-};
+const backend = new BackendInterviewProvider();
 
-const latency = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+let mode: Mode = "demo";
 
-const sessions = new Map<string, DemoRunState>();
-
-function requireRun(sessionId: string): DemoRunState {
-  const run = sessions.get(sessionId);
-  if (!run) throw new ChamberError("E_SESSION_EXPIRED", "演示会话已重置", false);
-  return run;
+export function currentMode(): Mode {
+  return mode;
 }
 
-function drainPatience(run: DemoRunState, interviewerId: string, delta: number) {
-  const target = run.interviewers.find((p) => p.id === interviewerId);
-  if (target) target.patience = Math.max(0, Math.min(100, target.patience + delta));
-}
-
-/** 演示模式：剧本是预置的，但选中的面试官与压力等级仍然生效。 */
-export const demoEngine: Engine = {
-  async extractProfile() {
-    await latency(420);
-    return structuredClone(DEMO_SESSION.profile);
-  },
-
-  async matchJD() {
-    await latency(560);
-    return { requirements: structuredClone(DEMO_SESSION.requirements) };
-  },
-
-  async startInterview({ types, pressure }) {
-    await latency(700);
-    const sessionId = `demo-${Date.now().toString(36)}`;
-    const run = createRunState();
-    run.sessionId = sessionId;
-    run.pressure = pressure;
-    run.interviewers = DEMO_SESSION.interviewers
-      .filter((p) => types.includes(p.type))
-      .map((p) => ({
-        ...p,
-        // 压力等级越高，起始耐心越薄；夹在 0-100 内，否则仪表和 aria 上限都会失真
-        patience: Math.max(0, Math.min(100, Math.round(p.patience / PACE[pressure]))),
-      }));
-    if (run.interviewers.length === 0) {
-      run.interviewers = DEMO_SESSION.interviewers.map((p) => ({ ...p }));
-    }
-    const ids = new Set(run.interviewers.map((p) => p.id));
-    run.script = DEMO_SESSION.script.filter((e) => ids.has(e.interviewerId));
-    sessions.set(sessionId, run);
-
-    return {
-      sessionId,
-      interviewers: run.interviewers.map((p) => ({ ...p })),
-      firstTurn: entryToTurn(run.script[0]),
-    };
-  },
-
-  async submitAnswer({ sessionId, turnId, answerText }) {
-    await latency(650);
-    const run = requireRun(sessionId);
-    const entry = run.script[run.cursor];
-    if (!entry || entry.turnId !== turnId) {
-      throw new ChamberError("E_SESSION_EXPIRED", "这一轮已经答过了", false);
-    }
-
-    const scale = PACE[run.pressure];
-    const patienceDelta = Math.round(entry.evaluation.patienceDelta * scale);
-    const evaluation: AnswerEvaluation = { ...entry.evaluation, patienceDelta };
-
-    run.turns.push({ ...entryToTurn(entry), answer: answerText, evaluation });
-    drainPatience(run, entry.interviewerId, patienceDelta);
-    run.cursor += 1;
-
-    const next = run.script[run.cursor];
-    if (!next) run.finished = true;
-    if (run.finished || run.interviewers.every((p) => p.patience <= 0)) {
-      return { evaluation, interviewers: run.interviewers.map((p) => ({ ...p })) };
-    }
-    return {
-      evaluation,
-      nextTurn: entryToTurn(next),
-      interviewers: run.interviewers.map((p) => ({ ...p })),
-    };
-  },
-
-  async finishSession({ sessionId }) {
-    await latency(900);
-    const run = requireRun(sessionId);
-    const report = structuredClone(DEMO_SESSION.report);
-    report.turns = run.turns;
-    report.radar = averageRadar(run.turns, report.radar);
-    report.offerIndex = offerIndex(report.radar, run.turns);
-    run.finished = true;
-    return report;
-  },
-};
-
-function entryToTurn(
-  entry: (typeof DEMO_SESSION.script)[number],
-): QuestionTurn {
-  return {
-    id: entry.turnId,
-    interviewerId: entry.interviewerId,
-    question: entry.question,
-    jdRef: entry.jdRef,
-    resumeRef: entry.resumeRef,
-  };
-}
-
-function averageRadar(
-  turns: QuestionTurn[],
-  fallback: ReportData["radar"],
-): ReportData["radar"] {
-  if (turns.length === 0) return fallback;
-  const sum = { ...fallback };
-  for (const key of Object.keys(sum) as Array<keyof ReportData["radar"]>) {
-    const hits = turns.filter((t) => t.evaluation?.dimension === key);
-    if (hits.length > 0) {
-      sum[key] =
-        Math.round((hits.reduce((a, t) => a + (t.evaluation?.score ?? 0), 0) / hits.length) * 10) / 10;
-    }
+/**
+ * 接口文档 V0.2 的入口是 getEngine(mode)，feature/voice-asr 也是这个形状，照它来。
+ * 引擎门面里还有一个自己的模式（决定录音走剧本还是走服务器），两处必须一起切；
+ * 这里做成幂等的，同一模式重复取不再重注，免得把语音健康度计数抹平。
+ */
+export function getEngine(next: Mode): Engine {
+  if (next !== mode) {
+    mode = next;
+    configureEngine({ mode: next });
   }
-  return sum;
+  return next === "demo" ? demoEngine : liveEngine;
 }
 
-function offerIndex(radar: ReportData["radar"], turns: QuestionTurn[]): number {
-  const mean =
-    Object.values(radar).reduce((a, b) => a + b, 0) / Object.keys(radar).length;
-  const exposed = turns.filter((t) => t.evaluation?.tags.includes("被问穿")).length;
-  return Math.max(0, Math.min(100, Math.round(mean * 20 - exposed * 4)));
+/** 重开一场：清掉引擎里的会话、语音健康度计数与正在播报的语音。 */
+export function resetChamber(): void {
+  resetEngine();
 }
 
-const liveProvider = new BackendInterviewProvider();
-
-async function callLive<T>(call: () => Promise<T>): Promise<T> {
+async function attempt<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
@@ -189,26 +93,43 @@ async function callLive<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export const liveEngine: Engine = {
+/**
+ * 演示模式仍要过引擎门面，而 src/engine 的入参类型里 apiKey 还没删；
+ * 按 V0.3「密钥不进前端」传空串，等引擎侧一起清掉这个字段。
+ */
+const demoEngine: Engine = {
   extractProfile(input) {
-    return callLive(() => liveProvider.extractProfile(input.resumeText));
+    return attempt(() => engineExtractProfile({ ...input, apiKey: "" }));
   },
   matchJD(input) {
-    return callLive(() => liveProvider.matchJD(input.profile, input.jdText));
+    return attempt(() => engineMatchJD({ ...input, apiKey: "" }));
   },
   startInterview(input) {
-    return callLive(() => liveProvider.startInterview(input));
+    return attempt(() => engineStartInterview({ ...input, apiKey: "" }));
   },
   submitAnswer(input) {
-    return callLive(() => liveProvider.submitAnswer(input));
+    return attempt(() => engineSubmitAnswer({ ...input, apiKey: "" }));
   },
   finishSession(input) {
-    return callLive(() => liveProvider.finishSession(input.sessionId));
+    return attempt(() => engineFinishSession({ ...input, apiKey: "" }));
   },
 };
 
-export type Mode = "demo" | "live";
-
-export function getEngine(mode: Mode): Engine {
-  return mode === "demo" ? demoEngine : liveEngine;
-}
+/** 实战模式打到服务器上的多 Agent 后端，浏览器不发任何密钥。 */
+const liveEngine: Engine = {
+  extractProfile(input) {
+    return attempt(() => backend.extractProfile(input.resumeText));
+  },
+  matchJD(input) {
+    return attempt(() => backend.matchJD(input.profile, input.jdText));
+  },
+  startInterview(input) {
+    return attempt(() => backend.startInterview(input));
+  },
+  submitAnswer(input) {
+    return attempt(() => backend.submitAnswer(input));
+  },
+  finishSession(input) {
+    return attempt(() => backend.finishSession(input.sessionId));
+  },
+};

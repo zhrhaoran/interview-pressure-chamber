@@ -6,6 +6,7 @@ import {
   type ReportData,
   type RiskyClaim,
 } from "../../src/types";
+import { interviewerLabel } from "../interviewer-label";
 
 type ReportTurn = ReportData["turns"][number];
 
@@ -253,7 +254,11 @@ function coverXml(report: ReportData) {
   const exposedCount = report.riskyClaims.filter((claim) => claim.status === "exposed").length;
   const missingCount = report.jdMatches.filter((requirement) => requirement.match === "missing").length;
   const hasData = Boolean(
-    report.turns.length || report.checklist.length || report.riskyClaims.length || report.jdMatches.length,
+    report.turns.length ||
+      report.checklist.length ||
+      report.riskyClaims.length ||
+      report.jdMatches.length ||
+      (report.handbookItems?.length ?? 0) > 0,
   );
   const guideRows: Cell[][] = [
     [
@@ -471,12 +476,12 @@ function quickPageXml(report: ReportData) {
           }),
           { after: 100 },
         ),
-    heading2("五项能力：先看有问答的"),
+    heading2("五项能力：按本场轮次汇总"),
     paragraph(
-      run("有单独问答的排在前面，分数从低到高；没单独问到的放在最后。", {
-        color: COLOR.dim,
-        size: 19,
-      }),
+      run(
+        "有单独问答的排在前面，分数从低到高；没单独问到的放在最后。分数按本场实际问到的轮次汇总，同一项被追问越多，那一串回答占比越大。",
+        { color: COLOR.dim, size: 19 },
+      ),
       { after: 80 },
     ),
     table(
@@ -534,7 +539,12 @@ function claimsSectionXml(report: ReportData) {
           rows,
           [1200, 3600, 2100, 2500],
         )
-      : paragraph(run("这场没有需要处理的简历风险表述。", { color: COLOR.faint, size: 20 })),
+      : paragraph(
+          run("这场没有可核对的简历风险表述；这不等于简历没有问题。", {
+            color: COLOR.faint,
+            size: 20,
+          }),
+        ),
   ].join("");
 }
 
@@ -581,6 +591,9 @@ function jdSectionXml(report: ReportData) {
 }
 
 function checklistSectionXml(report: ReportData) {
+  const evaluated = report.turns.filter((turn) => turn.evaluation);
+  const hasOnlyStrongTurns =
+    evaluated.length > 0 && evaluated.every((turn) => turn.evaluation!.score > 3);
   const items = report.checklist.map((item, index) => {
     const priority = index === 0;
     return paragraph(
@@ -603,6 +616,15 @@ function checklistSectionXml(report: ReportData) {
       run("从第一条开始做，做完一条再看下一条。", { color: COLOR.dim, size: 20 }),
       { after: 120 },
     ),
+    hasOnlyStrongTurns && report.checklist.length
+      ? paragraph(
+          run("本场没有低于 4 分的题，以下清单是通用检查项，不代表本场表现差。", {
+            color: COLOR.dim,
+            size: 19,
+          }),
+          { after: 100 },
+        )
+      : "",
     report.checklist.length
       ? items.join("")
       : paragraph(run("这场还没有生成具体动作。", { color: COLOR.faint, size: 20 })),
@@ -610,9 +632,14 @@ function checklistSectionXml(report: ReportData) {
 }
 
 function turnsSectionXml(report: ReportData) {
+  const handbookByTurn = new Map(
+    (report.handbookItems ?? []).map((item) => [item.turnId, item]),
+  );
+  const handbookCount = report.turns.filter((turn) => handbookByTurn.has(turn.id)).length;
   const turnBlocks = report.turns.map((turn, index) => {
     const evaluation = turn.evaluation;
-    const title = `Q${String(index + 1).padStart(2, "0")} · ${turn.interviewerId}${
+    const handbook = handbookByTurn.get(turn.id);
+    const title = `Q${String(index + 1).padStart(2, "0")} · ${interviewerLabel(turn.interviewerId)}${
       evaluation ? ` · ${DIMENSION_LABEL[evaluation.dimension]} · ${evaluation.score}/5` : " · 待评价"
     }${isPracticeTurn(turn) ? " · 还要再练" : ""}`;
     const refs = [
@@ -658,6 +685,20 @@ function turnsSectionXml(report: ReportData) {
               keepNext: true,
             })
           : "",
+      handbook
+        ? paragraph(run("理想答案骨架", { bold: true, color: COLOR.accent, size: 19 }), {
+            after: 30,
+            keepNext: true,
+          }) +
+          quote(handbook.idealAnswerOutline, { keepNext: Boolean(handbook.repairAdvice) }) +
+          (handbook.repairAdvice?.trim()
+            ? paragraph(
+                run("修补建议：", { bold: true, size: 19 }) +
+                  run(handbook.repairAdvice, { size: 19 }),
+                { after: 100, keepNext: true },
+              )
+            : paragraph("", { after: 40 }))
+        : "",
       evaluation
         ? paragraph(
             run("下一场怎么答：", { bold: true, size: 19 }) + run(practice, { size: 19 }),
@@ -670,7 +711,11 @@ function turnsSectionXml(report: ReportData) {
 
   const practiceCount = report.turns.filter(isPracticeTurn).length;
   const hasAnyData = Boolean(
-    report.turns.length || report.checklist.length || report.riskyClaims.length || report.jdMatches.length,
+    report.turns.length ||
+      report.checklist.length ||
+      report.riskyClaims.length ||
+      report.jdMatches.length ||
+      (report.handbookItems?.length ?? 0) > 0,
   );
   const firstStep = report.checklist[0]
     ? "今晚：做完清单第 1 条动作，其他按顺序推进。"
@@ -687,7 +732,9 @@ function turnsSectionXml(report: ReportData) {
     heading1("05 · 逐题重练"),
     paragraph(
       run(
-        "每题都保留你的原话和面试官的追问。照着把回答重新组织一遍，不背标准答案。",
+        handbookCount
+          ? `每题都保留你的原话和面试官的追问。标了「理想答案骨架」的 ${handbookCount} 题，照着骨架重说一遍，不背全文。`
+          : "每题都保留你的原话和面试官的追问。照着把回答重新组织一遍，不背标准答案。",
         { color: COLOR.dim, size: 20 },
       ),
       { after: 100 },

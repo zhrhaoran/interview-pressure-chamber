@@ -3,8 +3,16 @@
   --kit-rgb: 217, 120, 67;
   --kit-soft: #fbeee4;
   --kit-ink: #a5522b;
+  position: relative;
   width: min(1160px, 100%);
   margin: 0 auto;
+  background: linear-gradient(
+    180deg,
+    transparent 0,
+    transparent calc(100% - 340px),
+    #dfd8c7 calc(100% - 240px),
+    #dfd8c7 100%
+  );
 }
 
 .report-module[data-pressure="intern"] {
