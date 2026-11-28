@@ -7,5 +7,6 @@
     "outDir": "dist-engine",
     "rootDir": "src"
   },
+  "include": ["src/engine/**/*.ts", "src/contracts/**/*.ts"],
   "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
 }
